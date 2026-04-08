@@ -1,4 +1,4 @@
-# HighCloud
+# Unvara
 
 Self-hosted infrastructure platform. Turns raw servers into a manageable cloud.
 

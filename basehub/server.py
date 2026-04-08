@@ -31,12 +31,14 @@ PORT = 7700
 NODE_ROLE = "compute"
 KNOWN_NODE_IPS: list[str] = ["127.0.0.1"]
 BASEHUB_PORT = 7700
-CONFIG_PATH = Path("/opt/highcloud/config.json")
+CONFIG_PATH = Path("/opt/unvara/config.json")
+_config_cache: dict = {}
+_config_mtime: float = 0.0
 
 _templates_path = Path(__file__).parent / "templates"
 _static_path = Path(__file__).parent / "static"
 
-app = FastAPI(title="HighCloud BaseHub", docs_url=None, redoc_url=None)
+app = FastAPI(title="Unvara BaseHub", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=_static_path), name="static")
 templates = Jinja2Templates(directory=_templates_path)
 
@@ -83,10 +85,15 @@ class NodeInfo(BaseModel):
 # ── helpers ────────────────────────────────────────────────────────────────────
 
 def _load_config() -> dict:
+    global _config_cache, _config_mtime
     if not CONFIG_PATH.exists():
         return {}
-    with CONFIG_PATH.open() as f:
-        return json.load(f)
+    mtime = CONFIG_PATH.stat().st_mtime
+    if mtime != _config_mtime:
+        with CONFIG_PATH.open() as f:
+            _config_cache = json.load(f)
+        _config_mtime = mtime
+    return _config_cache
 
 
 def _primary_ip() -> str:
@@ -189,7 +196,16 @@ async def cluster() -> ClusterInfo:
     return await _collect_cluster()
 
 
-_NODE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9\-]{1,11}$")
+_NODE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9\-]{0,10}[a-z0-9]$")
+
+
+@app.get("/nodes/check-name")
+async def nodes_check_name(name: str) -> dict:
+    config = _load_config()
+    taken = {n.get("name") for n in config.get("known_nodes", [])}
+    if name in taken:
+        return {"available": False, "reason": "name already taken"}
+    return {"available": True}
 
 
 @app.get("/nodes", response_class=HTMLResponse)

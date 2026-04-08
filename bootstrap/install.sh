@@ -19,9 +19,9 @@ REPO_BASEHUB="${SCRIPT_DIR}/../basehub"
 PYTHON_BIN="python3.10"
 REQUIRED_MAJOR=3
 REQUIRED_MINOR=10
-HIGHCLOUD_VERSION="0.1.0"
-BASEHUB_USER="highcloud"
-BASEHUB_INSTALL_DIR="/opt/highcloud"
+UNVARA_VERSION="0.1.0"
+BASEHUB_USER="unvara"
+BASEHUB_INSTALL_DIR="/opt/unvara"
 VENV_DIR="${BASEHUB_INSTALL_DIR}/venv"
 VENV_PYTHON="${VENV_DIR}/bin/python"
 VENV_PIP="${VENV_DIR}/bin/pip"
@@ -37,14 +37,14 @@ BASEHUB1_IP=""
 
 banner() {
     echo -e "${CYAN}${BOLD}"
-    echo "  ██╗  ██╗██╗ ██████╗ ██╗  ██╗ ██████╗██╗      ██████╗ ██╗   ██╗██████╗"
-    echo "  ██║  ██║██║██╔════╝ ██║  ██║██╔════╝██║     ██╔═══██╗██║   ██║██╔══██╗"
-    echo "  ███████║██║██║  ███╗███████║██║     ██║     ██║   ██║██║   ██║██║  ██║"
-    echo "  ██╔══██║██║██║   ██║██╔══██║██║     ██║     ██║   ██║██║   ██║██║  ██║"
-    echo "  ██║  ██║██║╚██████╔╝██║  ██║╚██████╗███████╗╚██████╔╝╚██████╔╝██████╔╝"
-    echo "  ╚═╝  ╚═╝╚═╝ ╚═════╝ ╚═╝  ╚═╝ ╚═════╝╚══════╝ ╚═════╝  ╚═════╝ ╚═════╝"
+    echo "  ██╗   ██╗███╗   ██╗██╗   ██╗ █████╗ ██████╗  █████╗ "
+    echo "  ██║   ██║████╗  ██║██║   ██║██╔══██╗██╔══██╗██╔══██╗"
+    echo "  ██║   ██║██╔██╗ ██║██║   ██║███████║██████╔╝███████║"
+    echo "  ██║   ██║██║╚██╗██║╚██╗ ██╔╝██╔══██║██╔══██╗██╔══██║"
+    echo "  ╚██████╔╝██║ ╚████║ ╚████╔╝ ██║  ██║██║  ██╗██║  ██║"
+    echo "   ╚═════╝ ╚═╝  ╚═══╝  ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝"
     echo -e "${RESET}"
-    echo -e "  ${DIM}Bootstrap Installer  v${HIGHCLOUD_VERSION}${RESET}"
+    echo -e "  ${DIM}Bootstrap Installer  v${UNVARA_VERSION}${RESET}"
     echo
 }
 
@@ -108,7 +108,7 @@ check_name_availability() {
 prompt_node_name() {
     local input
     local default="node1"
-    local pattern='^[a-z][a-z0-9-]{1,11}$'
+    local pattern='^[a-z][a-z0-9-]{0,10}[a-z0-9]$'
 
     echo -e "  ${DIM}Name this node. Rules: starts with a-z, only a-z / 0-9 / hyphens, 2–12 chars.${RESET}"
     echo
@@ -131,7 +131,7 @@ prompt_node_name() {
     done
 
     NODE_NAME="$input"
-    BASEHUB_SERVICE="highcloud-${NODE_NAME}"
+    BASEHUB_SERVICE="unvara-${NODE_NAME}"
     SERVICE_FILE="/etc/systemd/system/${BASEHUB_SERVICE}.service"
 
     ok "Node name set to '${NODE_NAME}'  (service: ${BASEHUB_SERVICE})"
@@ -246,16 +246,18 @@ write_config() {
   ]
 }
 EOF
+    chmod 600 "${BASEHUB_INSTALL_DIR}/config.json"
+    chown "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}/config.json"
     ok "Config written"
 }
 
 # ── systemd service ────────────────────────────────────────────────────────────
 
 stop_existing_services() {
-    step "Stopping any existing HighCloud / BaseHub services..."
+    step "Stopping any existing Unvara / BaseHub services..."
     systemctl stop basehub 2>/dev/null || true
     systemctl disable basehub 2>/dev/null || true
-    systemctl stop "highcloud-*.service" 2>/dev/null || true
+    systemctl stop "unvara-*.service" 2>/dev/null || true
     rm -f /etc/systemd/system/basehub.service
     systemctl daemon-reload
     ok "Old services stopped and removed"
@@ -281,8 +283,8 @@ write_service_file() {
     step "Writing systemd service file..."
     cat > "$SERVICE_FILE" <<EOF
 [Unit]
-Description=HighCloud BaseHub Agent
-Documentation=https://highcloud.io/docs
+Description=Unvara BaseHub Agent
+Documentation=https://unvara.io/docs
 After=network.target
 Wants=network.target
 
@@ -317,7 +319,7 @@ print_success() {
     echo
     echo -e "  ${DIM}────────────────────────────────────────${RESET}"
     echo
-    echo -e "  ${GREEN}${BOLD}HighCloud [${NODE_NAME}] is ready${RESET}  ${DIM}→${RESET}  ${BOLD}http://${SERVER_IP}:7700${RESET}"
+    echo -e "  ${GREEN}${BOLD}Unvara [${NODE_NAME}] is ready${RESET}  ${DIM}→${RESET}  ${BOLD}http://${SERVER_IP}:7700${RESET}"
     echo
     echo -e "  ${DIM}Service status :  systemctl status ${BASEHUB_SERVICE}${RESET}"
     echo -e "  ${DIM}Logs           :  journalctl -u ${BASEHUB_SERVICE} -f${RESET}"

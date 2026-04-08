@@ -9,6 +9,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_TIMEOUT: float = 2.0
 MAX_WORKERS: int = 16
 
+_executor = ThreadPoolExecutor(max_workers=MAX_WORKERS)
+
 
 def _check_node(node_ip: str, node_port: int, timeout: float) -> tuple[str, str]:
     if not isinstance(node_ip, str) or not node_ip.strip():
@@ -41,14 +43,11 @@ def check_nodes(
     if not node_ips:
         return {}
 
-    workers = min(len(node_ips), MAX_WORKERS)
-
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = {
-            executor.submit(_check_node, ip, port, timeout): ip
-            for ip in node_ips
-        }
-        return {ip: state for ip, state in (f.result() for f in as_completed(futures))}
+    futures = {
+        _executor.submit(_check_node, ip, port, timeout): ip
+        for ip in node_ips
+    }
+    return {ip: state for ip, state in (f.result() for f in as_completed(futures))}
 
 
 if __name__ == "__main__":
