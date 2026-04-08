@@ -1,0 +1,367 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #0d1117;
+  color: #c9d1d9;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 14px;
+  min-height: 100vh;
+}
+
+/* ── layout ───────────────────────────────────────────── */
+
+.layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-right: 1px solid #21262d;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 0;
+}
+
+.sidebar-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 24px;
+  border-bottom: 1px solid #21262d;
+  margin-bottom: 16px;
+}
+
+.logo-hc {
+  background: #58a6ff;
+  color: #0d1117;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+
+.logo-text {
+  color: #e6edf3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nav-links {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.nav-link {
+  display: block;
+  padding: 8px 12px;
+  color: #8b949e;
+  text-decoration: none;
+  border-radius: 6px;
+  font-size: 13px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.nav-link:hover {
+  background: #21262d;
+  color: #c9d1d9;
+}
+
+.nav-link.active {
+  background: #21262d;
+  color: #58a6ff;
+}
+
+.content {
+  flex: 1;
+  overflow: auto;
+  padding: 32px 40px;
+}
+
+/* ── page header ─────────────────────────────────────── */
+
+.page-header {
+  margin-bottom: 32px;
+}
+
+.page-title {
+  color: #e6edf3;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.page-subtitle {
+  color: #8b949e;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+/* ── section ─────────────────────────────────────────── */
+
+.section {
+  margin-bottom: 40px;
+}
+
+.section-label {
+  color: #8b949e;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+/* ── cards ───────────────────────────────────────────── */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.card-label {
+  color: #8b949e;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.card-value {
+  color: #e6edf3;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.card-sub {
+  color: #8b949e;
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+/* ── progress bar ─────────────────────────────────────── */
+
+.progress {
+  background: #21262d;
+  border-radius: 4px;
+  height: 4px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s ease;
+  background: #58a6ff;
+}
+
+.progress-fill.warn  { background: #d29922; }
+.progress-fill.crit  { background: #f85149; }
+
+/* ── cluster table ───────────────────────────────────── */
+
+.cluster-table-wrap {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.cluster-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cluster-table th {
+  color: #8b949e;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 10px 16px;
+  border-bottom: 1px solid #21262d;
+}
+
+.cluster-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid #21262d;
+  font-size: 13px;
+}
+
+.cluster-table tr:last-child td {
+  border-bottom: none;
+}
+
+.cluster-table .ip {
+  color: #c9d1d9;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.status-dot.alive       { background: #3fb950; }
+.status-dot.unreachable { background: #f85149; }
+
+.status-alive       { color: #3fb950; }
+.status-unreachable { color: #f85149; }
+
+/* ── empty / loading states ──────────────────────────── */
+
+.empty {
+  color: #8b949e;
+  font-size: 13px;
+  padding: 16px;
+}
+
+/* ── section header with refresh button ─────────────── */
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.section-header .section-label {
+  margin-bottom: 0;
+}
+
+.btn-refresh {
+  background: none;
+  border: 1px solid #30363d;
+  color: #8b949e;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.btn-refresh:hover {
+  border-color: #58a6ff;
+  color: #58a6ff;
+}
+
+/* ── form card ───────────────────────────────────────── */
+
+.form-card {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 8px;
+  padding: 24px;
+  max-width: 480px;
+}
+
+.form-row {
+  margin-bottom: 18px;
+}
+
+.form-row:last-of-type {
+  margin-bottom: 0;
+}
+
+.form-label {
+  display: block;
+  color: #8b949e;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.form-hint {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  margin-left: 8px;
+  color: #484f58;
+}
+
+.form-input {
+  width: 100%;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  color: #e6edf3;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.form-input:focus {
+  border-color: #58a6ff;
+}
+
+.form-select {
+  appearance: none;
+  cursor: pointer;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.btn-primary {
+  background: #238636;
+  border: 1px solid #2ea043;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 20px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn-primary:hover {
+  background: #2ea043;
+  border-color: #3fb950;
+}
+
+.btn-cancel {
+  background: none;
+  border: none;
+  color: #8b949e;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 0;
+}
+
+.btn-cancel:hover {
+  color: #c9d1d9;
+}
+
+/* ── inline form feedback ────────────────────────────── */
+
+.msg-ok  { color: #3fb950; font-size: 13px; margin-bottom: 16px; }
+.msg-err { color: #f85149; font-size: 13px; margin-bottom: 16px; }

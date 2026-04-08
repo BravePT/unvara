@@ -1,0 +1,31 @@
+<div id="nodes-table-wrap">
+  {% if nodes %}
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>IP</th>
+          <th>Status</th>
+          <th>Role</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in nodes %}
+        <tr>
+          <td class="ip">{{ n.name }}</td>
+          <td class="ip">{{ n.ip }}</td>
+          <td>
+            <span class="status-dot {{ n.status }}"></span>
+            <span class="status-{{ n.status }}">{{ n.status }}</span>
+          </td>
+          <td style="color: #8b949e;">{{ n.role | default("compute") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No nodes found.</p>
+  {% endif %}
+</div>

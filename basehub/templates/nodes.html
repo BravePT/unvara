@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% set active = "nodes" %}
+
+{% block content %}
+
+<div class="page-header">
+  <h1 class="page-title">Nodes</h1>
+  <p class="page-subtitle">All known nodes in the cluster</p>
+</div>
+
+<!-- ── known nodes table ─────────────────────────────────────────── -->
+
+<div class="section">
+  <div class="section-header">
+    <p class="section-label">Cluster Nodes</p>
+    <button class="btn-refresh"
+            hx-get="/nodes/table"
+            hx-target="#nodes-table-wrap"
+            hx-swap="outerHTML">
+      Refresh
+    </button>
+  </div>
+
+  <div id="nodes-table-wrap">
+    {% include "nodes_table.html" %}
+  </div>
+</div>
+
+<!-- ── add node form ──────────────────────────────────────────────── -->
+
+<div class="section">
+  <button id="btn-add-node" class="btn-refresh"
+          onclick="document.getElementById('add-node-form').style.display='block'; this.style.display='none';">
+    ＋ Add Node
+  </button>
+
+  <div id="add-node-form" style="display:none;">
+    <div class="form-card">
+      <div id="add-node-result"></div>
+
+      <form hx-post="/nodes/add"
+            hx-target="#add-node-result"
+            hx-swap="innerHTML"
+            hx-on::after-request="if(event.detail.successful) this.reset()">
+
+        <div class="form-row">
+          <label class="form-label" for="ip">IP Address</label>
+          <input class="form-input" id="ip" name="ip" type="text"
+                 placeholder="192.168.1.10" required>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="password">Root Password</label>
+          <input class="form-input" id="password" name="password" type="password"
+                 placeholder="••••••••" required>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="node_name">
+            Node Name
+            <span class="form-hint">a–z, 0–9, hyphens · 2–12 chars</span>
+          </label>
+          <input class="form-input" id="node_name" name="node_name" type="text"
+                 placeholder="node2" pattern="[a-z][a-z0-9\-]{1,11}"
+                 title="Lowercase letters, digits, hyphens. 2–12 characters." required>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="role">Role</label>
+          <select class="form-input form-select" id="role" name="role">
+            <option value="compute">compute</option>
+            <option value="database">database</option>
+            <option value="backup">backup</option>
+          </select>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn-primary" type="submit">Add Node</button>
+          <button class="btn-cancel" type="button"
+                  onclick="document.getElementById('add-node-form').style.display='none'; document.getElementById('btn-add-node').style.display='';">
+            ✕ Cancel
+          </button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
