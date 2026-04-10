@@ -1,0 +1,6 @@
+---
+# Default source path for basehub files on the Ansible controller.
+# Resolves to highcloud/basehub/ relative to the playbook location.
+# Override at runtime:
+#   --extra-vars "basehub_src=/absolute/path/to/basehub"
+basehub_src: "{{ playbook_dir }}/../../basehub"

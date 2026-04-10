@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unvara — Setup</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="setup-wrap">
+
+    <div class="setup-logo">
+      <span class="logo-hc">UV</span>
+      <span class="logo-text">Unvara</span>
+    </div>
+
+    <div class="setup-card">
+
+      <h1 class="setup-title">Add your SSH public key</h1>
+      <p class="setup-lead">
+        Unvara needs your SSH public key to authenticate into nodes during onboarding.
+        Paste your <code style="color:#79c0ff">~/.ssh/id_ed25519.pub</code> or equivalent below.
+      </p>
+
+      <!-- ── tutorial ── -->
+      <div class="setup-section">
+        <p class="setup-section-title">How to get your public key</p>
+        <div class="setup-tutorial">
+          <p>On your local machine:</p>
+          <pre>cat ~/.ssh/id_ed25519.pub</pre>
+          <p style="margin-top:8px">If you don't have a key yet:</p>
+          <pre>ssh-keygen -t ed25519 -C "your@email.com"</pre>
+        </div>
+      </div>
+
+      <!-- ── form ── -->
+      <form
+        hx-post="/setup/ssh-key"
+        hx-target="#setup-result"
+        hx-swap="innerHTML"
+        onsubmit="return validateKey()"
+      >
+        <div class="form-row" style="margin-top:16px">
+          <label class="form-label" for="key">Your SSH public key</label>
+          <textarea
+            class="setup-textarea"
+            id="key"
+            name="key"
+            rows="4"
+            placeholder="ssh-ed25519 AAAA... you@host"
+            oninput="checkKey(this)"
+            required
+          ></textarea>
+        </div>
+
+        <div class="form-actions" style="margin-top:16px">
+          <button class="btn-primary" id="submit-btn" type="submit" disabled>Save key →</button>
+        </div>
+      </form>
+
+      <div id="setup-result" style="margin-top:16px"></div>
+
+    </div>
+  </div>
+
+  <script>
+    const VALID_TYPES = [
+      "ssh-ed25519",
+      "ssh-rsa",
+      "ecdsa-sha2-nistp256",
+      "ecdsa-sha2-nistp384",
+      "ecdsa-sha2-nistp521",
+      "sk-ssh-ed25519@openssh.com",
+      "sk-ecdsa-sha2-nistp256@openssh.com",
+    ];
+
+    function checkKey(el) {
+      const btn = document.getElementById("submit-btn");
+      const val = el.value.trim();
+      const parts = val.split(/\s+/);
+      const valid =
+        parts.length >= 2 &&
+        VALID_TYPES.includes(parts[0]) &&
+        /^[A-Za-z0-9+/]{40,}={0,2}$/.test(parts[1]);
+      btn.disabled = !valid;
+    }
+
+    function validateKey() {
+      const val = document.getElementById("key").value.trim();
+      const parts = val.split(/\s+/);
+      const valid =
+        parts.length >= 2 &&
+        VALID_TYPES.includes(parts[0]) &&
+        /^[A-Za-z0-9+/]{40,}={0,2}$/.test(parts[1]);
+      if (!valid) {
+        document.getElementById("setup-result").innerHTML =
+          '<p class="msg-err">That doesn\'t look like a valid SSH public key.</p>';
+        return false;
+      }
+      return true;
+    }
+  </script>
+</body>
+</html>

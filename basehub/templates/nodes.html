@@ -36,10 +36,9 @@
 
   <div id="add-node-form" style="display:none;">
     <div class="form-card">
-      <div id="add-node-result"></div>
 
       <form hx-post="/nodes/add"
-            hx-target="#add-node-result"
+            hx-target="#onboarding-result"
             hx-swap="innerHTML"
             hx-on::after-request="if(event.detail.successful) this.reset()">
 
@@ -50,7 +49,10 @@
         </div>
 
         <div class="form-row">
-          <label class="form-label" for="password">Root Password</label>
+          <label class="form-label" for="password">
+            Root Password
+          </label>
+          <p class="form-warn">Root password is used once and never stored.</p>
           <input class="form-input" id="password" name="password" type="password"
                  placeholder="••••••••" required>
         </div>
@@ -74,6 +76,8 @@
           </select>
         </div>
 
+        <p class="form-warn">This server will be configured as a dedicated Unvara node.</p>
+
         <div class="form-actions">
           <button class="btn-primary" type="submit">Add Node</button>
           <button class="btn-cancel" type="button"
@@ -84,6 +88,8 @@
 
       </form>
     </div>
+
+    <div id="onboarding-result" style="margin-top:16px"></div>
   </div>
 </div>
 

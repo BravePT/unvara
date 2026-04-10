@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unvara — Login</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="setup-wrap">
+
+    <div class="setup-logo">
+      <span class="logo-hc">UV</span>
+      <span class="logo-text">Unvara</span>
+    </div>
+
+    <div class="setup-card" style="max-width:420px">
+
+      <h1 class="setup-title">Sign in</h1>
+      <p class="setup-lead">Enter your access token to continue.</p>
+
+      {% if error %}
+      <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
+      {% endif %}
+
+      <form method="post" action="/login">
+        <div class="form-row">
+          <label class="form-label" for="token">Access Token</label>
+          <input class="form-input"
+                 id="token"
+                 name="token"
+                 type="password"
+                 placeholder="••••••••••••••••••••••••••••••••"
+                 autocomplete="current-password"
+                 autofocus
+                 required>
+        </div>
+
+        <div class="form-actions" style="margin-top:20px">
+          <button class="btn-primary" type="submit">Sign in →</button>
+        </div>
+      </form>
+
+      <p style="margin-top:20px; color:#484f58; font-size:11px">
+        Token is printed at the end of <code style="color:#8b949e">install.sh</code>
+        and stored at <code style="color:#8b949e">/opt/unvara/data/auth.conf</code>.
+      </p>
+
+    </div>
+  </div>
+</body>
+</html>

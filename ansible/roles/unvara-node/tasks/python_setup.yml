@@ -1,0 +1,40 @@
+---
+- name: Install Python 3.10 and venv support
+  ansible.builtin.apt:
+    name:
+      - python3.10
+      - python3.10-venv
+      - python3.10-distutils
+    state: present
+    update_cache: false
+
+- name: Create /opt/unvara directory
+  ansible.builtin.file:
+    path: /opt/unvara
+    state: directory
+    owner: unvara
+    group: unvara
+    mode: '0755'
+
+- name: Create virtualenv at /opt/unvara/venv
+  ansible.builtin.command:
+    cmd: python3.10 -m venv /opt/unvara/venv
+    creates: /opt/unvara/venv/bin/activate
+
+- name: Upgrade pip inside venv
+  ansible.builtin.pip:
+    name: pip
+    virtualenv: /opt/unvara/venv
+    state: latest
+
+- name: Install Python dependencies into venv
+  ansible.builtin.pip:
+    name:
+      - psutil
+      - fastapi
+      - uvicorn
+      - python-multipart
+      - jinja2
+      - psycopg2-binary
+    virtualenv: /opt/unvara/venv
+    state: present

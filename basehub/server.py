@@ -1,6 +1,7 @@
 """BaseHub HTTP server — node status and health endpoints."""
 
 import asyncio
+from html import escape
 import json
 import logging
 import platform
@@ -8,6 +9,8 @@ import re
 import socket
 import time
 from pathlib import Path
+
+from starlette.middleware.base import BaseHTTPMiddleware
 
 if not Path("core/heartbeat.py").exists():
     print("error: server.py must be run from the highcloud/basehub/ directory.")
@@ -17,12 +20,14 @@ if not Path("core/heartbeat.py").exists():
 import psutil
 import uvicorn
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from core.heartbeat import check_nodes
+from core import database
+from core.onboarding import run_onboarding, get_job as get_onboarding_job
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +36,11 @@ PORT = 7700
 NODE_ROLE = "compute"
 KNOWN_NODE_IPS: list[str] = ["127.0.0.1"]
 BASEHUB_PORT = 7700
-CONFIG_PATH = Path("/opt/unvara/config.json")
+CONFIG_PATH   = Path("/opt/unvara/config.json")
+AUTH_CONF     = Path("/opt/unvara/data/auth.conf")
 _config_cache: dict = {}
 _config_mtime: float = 0.0
+_auth_token:   str  = ""
 
 _templates_path = Path(__file__).parent / "templates"
 _static_path = Path(__file__).parent / "static"
@@ -44,6 +51,58 @@ templates = Jinja2Templates(directory=_templates_path)
 
 # register a `min` filter so templates can do {{ value | min(100) }}
 templates.env.filters["min"] = lambda value, cap: min(value, cap)
+
+
+# ── auth ───────────────────────────────────────────────────────────────────────
+
+_UNPROTECTED = {"/login", "/static"}
+
+
+def _load_token() -> str:
+    """Read BASEHUB_TOKEN from auth.conf. Returns empty string if unavailable."""
+    if not AUTH_CONF.exists():
+        return ""
+    for line in AUTH_CONF.read_text().splitlines():
+        line = line.strip()
+        if line.startswith("BASEHUB_TOKEN="):
+            return line[len("BASEHUB_TOKEN="):]
+    return ""
+
+
+def _check_auth(request: Request) -> bool:
+    token = _auth_token
+    if not token:
+        return True  # auth.conf not present (dev mode) — allow all
+    cookie = request.cookies.get("unvara_token", "")
+    header = request.headers.get("X-Unvara-Token", "")
+    return cookie == token or header == token
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if path == "/login" or path.startswith("/static"):
+            return await call_next(request)
+        if not _check_auth(request):
+            return RedirectResponse(url="/login", status_code=302)
+        return await call_next(request)
+
+
+app.add_middleware(AuthMiddleware)
+
+
+@app.on_event("startup")
+async def startup() -> None:
+    global _auth_token
+    _auth_token = _load_token()
+    if _auth_token:
+        logger.info("Token auth enabled")
+    else:
+        logger.warning("auth.conf not found — token auth disabled")
+    try:
+        database.init_db()
+    except Exception as exc:
+        logger.warning(f"Database init skipped: {exc}")
 
 
 # ── response models ────────────────────────────────────────────────────────────
@@ -84,6 +143,13 @@ class NodeInfo(BaseModel):
 
 # ── helpers ────────────────────────────────────────────────────────────────────
 
+_SSH_KEY_PATTERN = re.compile(
+    r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521"
+    r"|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)"
+    r"\s+[A-Za-z0-9+/]{40,}=*(\s+\S+)?$"
+)
+
+
 def _load_config() -> dict:
     global _config_cache, _config_mtime
     if not CONFIG_PATH.exists():
@@ -94,6 +160,21 @@ def _load_config() -> dict:
             _config_cache = json.load(f)
         _config_mtime = mtime
     return _config_cache
+
+
+def _has_ssh_key() -> bool:
+    return bool(_load_config().get("ssh_public_key", "").strip())
+
+
+def _save_config(updates: dict) -> None:
+    """Merge updates into the existing config and write atomically."""
+    current = _load_config()
+    current.update(updates)
+    tmp = CONFIG_PATH.with_suffix(".tmp")
+    with tmp.open("w") as f:
+        json.dump(current, f, indent=2)
+    tmp.chmod(0o600)
+    tmp.rename(CONFIG_PATH)
 
 
 def _primary_ip() -> str:
@@ -141,8 +222,11 @@ def _collect_node_info() -> NodeInfo:
 
 
 async def _collect_cluster() -> ClusterInfo:
-    config = _load_config()
-    node_ips = [n["ip"] for n in config.get("known_nodes", []) if n.get("ip")]
+    try:
+        node_ips = [n["ip"] for n in database.get_nodes() if n.get("ip")]
+    except Exception:
+        config = _load_config()
+        node_ips = [n["ip"] for n in config.get("known_nodes", []) if n.get("ip")]
     if not node_ips:
         node_ips = KNOWN_NODE_IPS
     logger.info(f"check_nodes called with: {node_ips!r}")
@@ -154,7 +238,9 @@ async def _collect_cluster() -> ClusterInfo:
 # ── routes ─────────────────────────────────────────────────────────────────────
 
 @app.get("/", response_class=HTMLResponse)
-async def root(request: Request) -> HTMLResponse:
+async def root(request: Request):
+    if not _has_ssh_key():
+        return RedirectResponse(url="/setup", status_code=302)
     node_data = _collect_node_info()
     cluster = await _collect_cluster()
     return templates.TemplateResponse(
@@ -165,6 +251,29 @@ async def root(request: Request) -> HTMLResponse:
             "cluster": cluster.model_dump(),
         },
     )
+
+
+@app.get("/setup", response_class=HTMLResponse)
+async def setup_page(request: Request):
+    if _has_ssh_key():
+        return RedirectResponse(url="/", status_code=302)
+    return templates.TemplateResponse(
+        request=request,
+        name="setup.html",
+        context={},
+    )
+
+
+@app.post("/setup/ssh-key", response_class=HTMLResponse)
+async def setup_ssh_key(key: str = Form(...)) -> HTMLResponse:
+    k = key.strip()
+    if not _SSH_KEY_PATTERN.match(k):
+        return HTMLResponse(
+            '<p class="msg-err">That doesn\'t look like a valid SSH public key.</p>',
+            status_code=422,
+        )
+    _save_config({"ssh_public_key": k})
+    return HTMLResponse('<p class="msg-ok">SSH key saved.</p><script>window.location = "/"</script>')
 
 
 @app.get("/dashboard/fragment", response_class=HTMLResponse)
@@ -256,6 +365,29 @@ async def nodes_table(request: Request) -> HTMLResponse:
     )
 
 
+def _normalize_job(raw) -> dict | None:
+    """Normalise an OnboardingJob dataclass or a DB dict into a consistent template dict."""
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        return {
+            "job_id":  str(raw.get("id", "")),
+            "status":  raw.get("status", "unknown"),
+            "error":   raw.get("error_message", "") or "",
+            "steps":   [
+                {"name": s.get("step_name", ""), "status": s.get("status", "pending")}
+                for s in raw.get("steps", [])
+            ],
+        }
+    # OnboardingJob dataclass
+    return {
+        "job_id": raw.job_id,
+        "status": raw.status,
+        "error":  raw.error or "",
+        "steps":  [{"name": s.step, "status": s.status} for s in raw.steps],
+    }
+
+
 @app.post("/nodes/add", response_class=HTMLResponse)
 async def nodes_add(
     ip: str = Form(...),
@@ -263,12 +395,89 @@ async def nodes_add(
     node_name: str = Form(...),
     role: str = Form(...),
 ) -> HTMLResponse:
+    if not _has_ssh_key():
+        return HTMLResponse('<p class="msg-err">No SSH key configured. Complete setup first.</p>')
     if not _NODE_NAME_PATTERN.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name. Use a–z, 0–9, hyphens, 2–12 chars.</p>')
     if role not in ("compute", "database", "backup"):
         return HTMLResponse(f'<p class="msg-err">Unknown role: {role}</p>')
+    ssh_key = _load_config().get("ssh_public_key", "")
     logger.info(f"Add node requested: name={node_name!r} ip={ip!r} role={role!r}")
-    return HTMLResponse(f'<p class="msg-ok">Node {node_name} ({ip}) accepted.</p>')
+    try:
+        job_id = run_onboarding(ip, password, node_name, role, ssh_key)
+    except Exception as exc:
+        logger.error(f"Failed to start onboarding job: {exc}")
+        return HTMLResponse(f'<p class="msg-err">Failed to start onboarding: {exc}</p>')
+    return HTMLResponse(
+        f'<div id="onboarding-progress"'
+        f' hx-get="/nodes/job/{job_id}/progress"'
+        f' hx-trigger="load"'
+        f' hx-swap="outerHTML">'
+        f'<p>Starting onboarding...</p>'
+        f'</div>'
+    )
+
+
+@app.get("/nodes/job/{job_id}/progress", response_class=HTMLResponse)
+async def nodes_job_progress(request: Request, job_id: str) -> HTMLResponse:
+    raw = await asyncio.to_thread(get_onboarding_job, job_id)
+    job = _normalize_job(raw)
+    if job is None:
+        return HTMLResponse(f'<p class="msg-err">Job {job_id} not found.</p>')
+    return templates.TemplateResponse(
+        request=request,
+        name="nodes_progress.html",
+        context={"job": job},
+    )
+
+
+# ── login / logout ─────────────────────────────────────────────────────────────
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request) -> HTMLResponse:
+    if _check_auth(request):
+        return RedirectResponse(url="/", status_code=302)
+    return templates.TemplateResponse(request=request, name="login.html", context={})
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def login_post(request: Request, token: str = Form(...)) -> HTMLResponse:
+    if token.strip() == _auth_token:
+        response = RedirectResponse(url="/", status_code=303)
+        response.set_cookie(
+            key="unvara_token",
+            value=token.strip(),
+            httponly=True,
+            samesite="lax",
+        )
+        return response
+    return templates.TemplateResponse(
+        request=request,
+        name="login.html",
+        context={"error": "Invalid token."},
+        status_code=401,
+    )
+
+
+@app.post("/logout")
+async def logout() -> RedirectResponse:
+    response = RedirectResponse(url="/login", status_code=303)
+    response.delete_cookie("unvara_token")
+    return response
+
+
+_JOB_ID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+@app.get("/nodes/job/{job_id}/log", response_class=HTMLResponse)
+async def nodes_job_log(job_id: str) -> HTMLResponse:
+    if not _JOB_ID_PATTERN.match(job_id):
+        return HTMLResponse('<pre class="job-log">Invalid job ID.</pre>', status_code=400)
+    log_path = Path(f"/opt/unvara/logs/onboard-{job_id}.log")
+    if not log_path.exists():
+        return HTMLResponse('<pre class="job-log">Log file not found.</pre>', status_code=404)
+    content = log_path.read_text(errors="replace")
+    return HTMLResponse(f'<pre class="job-log">{escape(content)}</pre>')
 
 
 if __name__ == "__main__":

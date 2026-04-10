@@ -1,0 +1,61 @@
+{% if job.status in ('pending', 'running') %}
+<div id="onboarding-progress"
+     hx-get="/nodes/job/{{ job.job_id }}/progress"
+     hx-trigger="every 2s"
+     hx-swap="outerHTML">
+{% else %}
+<div id="onboarding-progress">
+{% endif %}
+
+  {% if job.steps %}
+  <ul class="step-list">
+    {% for step in job.steps %}
+      {% if step.status in ('ok', 'changed') %}
+      <li class="step-ok">&#10003;  {{ step.name }}</li>
+      {% elif step.status == 'running' %}
+      <li class="step-running">&#x27F3;  {{ step.name }}</li>
+      {% elif step.status == 'failed' %}
+      <li class="step-failed">&#10007;  {{ step.name }}</li>
+      {% elif step.status == 'skipped' %}
+      <li class="step-skipped">&#8856;  {{ step.name }}</li>
+      {% else %}
+      <li class="step-pending">&#9675;  {{ step.name }}</li>
+      {% endif %}
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if job.status in ('pending', 'running') %}
+  <p class="onboarding-status">Onboarding in progress...</p>
+
+  {% elif job.status == 'success' %}
+  <p class="onboarding-success">&#10003; Node added successfully!</p>
+  <div hx-get="/nodes/table"
+       hx-trigger="load"
+       hx-target="#nodes-table-wrap"
+       hx-swap="outerHTML"></div>
+  <div style="margin-top:12px">
+    <button class="btn-refresh"
+            hx-get="/nodes/job/{{ job.job_id }}/log"
+            hx-target="#job-log"
+            hx-swap="innerHTML">View Full Log</button>
+  </div>
+  <div id="job-log"></div>
+
+  {% elif job.status == 'failed' %}
+  <p class="onboarding-error">&#10007; Onboarding failed: {{ job.error }}</p>
+  <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+    <button class="btn-refresh"
+            hx-get="/nodes/job/{{ job.job_id }}/log"
+            hx-target="#job-log"
+            hx-swap="innerHTML">View Full Log</button>
+    <button class="btn-refresh" onclick="
+      document.getElementById('onboarding-result').innerHTML = '';
+      document.getElementById('add-node-form').style.display = 'block';
+      document.getElementById('btn-add-node').style.display = 'none';
+    ">Try again</button>
+  </div>
+  <div id="job-log"></div>
+  {% endif %}
+
+</div>

@@ -14,6 +14,7 @@ DIM="\033[2m"
 # ── constants ──────────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="${SCRIPT_DIR}/.."
 REPO_BASEHUB="${SCRIPT_DIR}/../basehub"
 
 PYTHON_BIN="python3.10"
@@ -25,13 +26,14 @@ BASEHUB_INSTALL_DIR="/opt/unvara"
 VENV_DIR="${BASEHUB_INSTALL_DIR}/venv"
 VENV_PYTHON="${VENV_DIR}/bin/python"
 VENV_PIP="${VENV_DIR}/bin/pip"
-# NODE_NAME, BASEHUB_SERVICE, SERVICE_FILE, IS_FIRST_NODE, and BASEHUB1_IP are
-# all set at runtime during the Setup prompts. Intentionally not initialised here.
+# NODE_NAME, BASEHUB_SERVICE, SERVICE_FILE, IS_FIRST_NODE, BASEHUB1_IP, and
+# BASEHUB_TOKEN are all set at runtime. Intentionally not initialised here.
 NODE_NAME=""
 BASEHUB_SERVICE=""
 SERVICE_FILE=""
 IS_FIRST_NODE=""
 BASEHUB1_IP=""
+BASEHUB_TOKEN=""
 
 # ── output helpers ─────────────────────────────────────────────────────────────
 
@@ -196,8 +198,78 @@ setup_venv() {
 
     step "Installing Python dependencies..."
     "$VENV_PIP" install --quiet --upgrade pip
-    "$VENV_PIP" install --quiet psutil fastapi uvicorn python-multipart jinja2
-    ok "psutil, fastapi, uvicorn, python-multipart, jinja2 installed into venv"
+    "$VENV_PIP" install --quiet psutil fastapi uvicorn python-multipart jinja2 psycopg2-binary
+    ok "psutil, fastapi, uvicorn, python-multipart, jinja2, psycopg2-binary installed into venv"
+
+}
+
+# ── tools ──────────────────────────────────────────────────────────────────────
+
+install_tools() {
+    step "Installing Ansible..."
+    apt-get install -y ansible -qq
+    ok "Ansible installed — $(ansible --version | head -1)"
+}
+
+# ── postgresql ─────────────────────────────────────────────────────────────────
+
+setup_postgres() {
+    step "Installing PostgreSQL..."
+    apt-get install -y postgresql postgresql-contrib -qq
+    ok "PostgreSQL installed"
+
+    step "Starting and enabling PostgreSQL..."
+    systemctl enable postgresql --quiet
+    systemctl start postgresql
+    ok "PostgreSQL running"
+
+    local db_password
+    db_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)"
+
+    step "Creating database user 'unvara'..."
+    sudo -u postgres psql -c "
+        DO \$\$
+        BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'unvara') THEN
+                CREATE ROLE unvara WITH LOGIN PASSWORD '${db_password}';
+            ELSE
+                ALTER ROLE unvara WITH PASSWORD '${db_password}';
+            END IF;
+        END
+        \$\$;"
+    ok "Database user 'unvara' ready"
+
+    step "Creating database 'unvara_basehub'..."
+    if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='unvara_basehub'" | grep -q 1; then
+        ok "Database 'unvara_basehub' already exists"
+    else
+        sudo -u postgres psql -c "CREATE DATABASE unvara_basehub OWNER unvara;"
+        ok "Database 'unvara_basehub' created"
+    fi
+
+    step "Writing /opt/unvara/data/db.conf..."
+    mkdir -p "${BASEHUB_INSTALL_DIR}/data"
+    cat > "${BASEHUB_INSTALL_DIR}/data/db.conf" <<EOF
+DB_URL=postgresql://unvara:${db_password}@localhost/unvara_basehub
+EOF
+    chmod 600 "${BASEHUB_INSTALL_DIR}/data/db.conf"
+    chown "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}/data/db.conf"
+    ok "db.conf written"
+}
+
+# ── auth token ─────────────────────────────────────────────────────────────────
+
+generate_auth_token() {
+    step "Generating access token..."
+    local token
+    token="$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)"
+    cat > "${BASEHUB_INSTALL_DIR}/data/auth.conf" <<EOF
+BASEHUB_TOKEN=${token}
+EOF
+    chmod 600 "${BASEHUB_INSTALL_DIR}/data/auth.conf"
+    chown "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}/data/auth.conf"
+    BASEHUB_TOKEN="${token}"
+    ok "Access token generated"
 }
 
 # ── copy files ─────────────────────────────────────────────────────────────────
@@ -208,16 +280,21 @@ copy_files() {
     mkdir -p \
         "${BASEHUB_INSTALL_DIR}/core" \
         "${BASEHUB_INSTALL_DIR}/templates" \
-        "${BASEHUB_INSTALL_DIR}/static"
+        "${BASEHUB_INSTALL_DIR}/static" \
+        "${BASEHUB_INSTALL_DIR}/ansible" \
+        "${BASEHUB_INSTALL_DIR}/logs"
+    chmod 750 "${BASEHUB_INSTALL_DIR}/logs"
 
     cp "${REPO_BASEHUB}/server.py"         "${BASEHUB_INSTALL_DIR}/server.py"
     cp "${REPO_BASEHUB}/__init__.py"       "${BASEHUB_INSTALL_DIR}/__init__.py"
 
-    cp "${REPO_BASEHUB}/core/heartbeat.py" "${BASEHUB_INSTALL_DIR}/core/heartbeat.py"
-    cp "${REPO_BASEHUB}/core/__init__.py"  "${BASEHUB_INSTALL_DIR}/core/__init__.py"
+    find "${REPO_BASEHUB}/core" -name "*.py" | while read -r f; do
+        cp "$f" "${BASEHUB_INSTALL_DIR}/core/$(basename "$f")"
+    done
 
     cp -r "${REPO_BASEHUB}/templates/."   "${BASEHUB_INSTALL_DIR}/templates/"
     cp -r "${REPO_BASEHUB}/static/."      "${BASEHUB_INSTALL_DIR}/static/"
+    cp -r "${REPO_DIR}/ansible/."         "${BASEHUB_INSTALL_DIR}/ansible/"
 
     echo
     echo -e "  ${DIM}Copied:${RESET}"
@@ -231,6 +308,7 @@ copy_files() {
           done
     echo
 
+    chown -R "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}"
     ok "All files copied"
 }
 
@@ -241,6 +319,7 @@ write_config() {
   "node_name": "${NODE_NAME}",
   "node_id": 1,
   "node_ip": "${SERVER_IP}",
+  "ssh_public_key": "",
   "known_nodes": [
     {"name": "${NODE_NAME}", "id": 1, "ip": "${SERVER_IP}"}
   ]
@@ -272,8 +351,8 @@ set_hostname() {
 create_system_user() {
     if ! id "$BASEHUB_USER" &>/dev/null; then
         step "Creating system user '${BASEHUB_USER}'..."
-        useradd --system --no-create-home --shell /usr/sbin/nologin "$BASEHUB_USER"
-        ok "User '${BASEHUB_USER}' created"
+        useradd -r -m -d "${BASEHUB_INSTALL_DIR}/home" -s /bin/bash "$BASEHUB_USER"
+        ok "User '${BASEHUB_USER}' created with home ${BASEHUB_INSTALL_DIR}/home"
     else
         ok "User '${BASEHUB_USER}' already exists"
     fi
@@ -321,6 +400,9 @@ print_success() {
     echo
     echo -e "  ${GREEN}${BOLD}Unvara [${NODE_NAME}] is ready${RESET}  ${DIM}→${RESET}  ${BOLD}http://${SERVER_IP}:7700${RESET}"
     echo
+    echo -e "  ${YELLOW}${BOLD}Your access token:${RESET}  ${BOLD}${BASEHUB_TOKEN}${RESET}"
+    echo -e "  ${YELLOW}Save this — you will need it to access the UI${RESET}"
+    echo
     echo -e "  ${DIM}Service status :  systemctl status ${BASEHUB_SERVICE}${RESET}"
     echo -e "  ${DIM}Logs           :  journalctl -u ${BASEHUB_SERVICE} -f${RESET}"
     echo
@@ -345,6 +427,18 @@ main() {
     ensure_python
     setup_venv
 
+    section "Tools"
+    install_tools
+
+    section "Users"
+    create_system_user
+
+    section "Database"
+    setup_postgres
+
+    section "Keys"
+    generate_auth_token
+
     section "Files"
     copy_files
     write_config
@@ -352,7 +446,6 @@ main() {
     section "Service"
     stop_existing_services
     set_hostname
-    create_system_user
     write_service_file
     enable_service
 

@@ -1,0 +1,123 @@
+---
+# ── directory structure ────────────────────────────────────────────────────────
+
+- name: Create basehub subdirectories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: unvara
+    group: unvara
+    mode: '0755'
+  loop:
+    - /opt/unvara/core
+    - /opt/unvara/templates
+    - /opt/unvara/static
+
+# ── python source files ────────────────────────────────────────────────────────
+
+- name: Copy basehub Python files
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: unvara
+    group: unvara
+    mode: '0644'
+  loop:
+    - { src: "{{ basehub_src }}/server.py",          dest: /opt/unvara/server.py }
+    - { src: "{{ basehub_src }}/__init__.py",         dest: /opt/unvara/__init__.py }
+    - { src: "{{ basehub_src }}/core/__init__.py",    dest: /opt/unvara/core/__init__.py }
+    - { src: "{{ basehub_src }}/core/heartbeat.py",   dest: /opt/unvara/core/heartbeat.py }
+    - { src: "{{ basehub_src }}/core/onboarding.py",  dest: /opt/unvara/core/onboarding.py }
+    - { src: "{{ basehub_src }}/core/database.py",    dest: /opt/unvara/core/database.py }
+
+- name: Copy templates directory
+  ansible.builtin.copy:
+    src: "{{ basehub_src }}/templates/"
+    dest: /opt/unvara/templates/
+    owner: unvara
+    group: unvara
+    mode: '0644'
+    directory_mode: '0755'
+
+- name: Copy static directory
+  ansible.builtin.copy:
+    src: "{{ basehub_src }}/static/"
+    dest: /opt/unvara/static/
+    owner: unvara
+    group: unvara
+    mode: '0644'
+    directory_mode: '0755'
+
+# ── config ─────────────────────────────────────────────────────────────────────
+
+- name: Write config.json for new node
+  ansible.builtin.copy:
+    content: |
+      {
+        "node_name": "{{ node_name }}",
+        "node_id": 1,
+        "node_ip": "{{ ansible_default_ipv4.address }}",
+        "known_nodes": [
+          {"name": "{{ node_name }}", "id": 1, "ip": "{{ ansible_default_ipv4.address }}"}
+        ]
+      }
+    dest: /opt/unvara/config.json
+    owner: unvara
+    group: unvara
+    mode: '0600'
+
+# ── ownership ──────────────────────────────────────────────────────────────────
+
+- name: Set ownership on /opt/unvara
+  ansible.builtin.file:
+    path: /opt/unvara
+    state: directory
+    owner: unvara
+    group: unvara
+    recurse: true
+
+# ── systemd service ────────────────────────────────────────────────────────────
+
+- name: Stop any existing unvara services
+  ansible.builtin.shell: |
+    systemctl stop  "unvara-*.service" 2>/dev/null || true
+    systemctl disable "unvara-*.service" 2>/dev/null || true
+    rm -f /etc/systemd/system/unvara-*.service
+  changed_when: false
+
+- name: Write systemd service file
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/unvara-{{ node_name }}.service"
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Unvara BaseHub Agent
+      Documentation=https://unvara.io/docs
+      After=network.target
+      Wants=network.target
+
+      [Service]
+      Type=simple
+      User=unvara
+      WorkingDirectory=/opt/unvara
+      ExecStart=/opt/unvara/venv/bin/python /opt/unvara/server.py
+      Restart=on-failure
+      RestartSec=5
+      StandardOutput=journal
+      StandardError=journal
+      SyslogIdentifier=basehub
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Enable and start unvara service
+  ansible.builtin.systemd:
+    name: "unvara-{{ node_name }}"
+    enabled: true
+    state: started

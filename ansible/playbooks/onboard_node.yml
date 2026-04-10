@@ -1,0 +1,20 @@
+---
+# Onboard a new node into the Unvara cluster.
+#
+# Required extra-vars (passed by core/onboarding.py):
+#   node_name      — unique node name, validated a-z/0-9/hyphens 2-12 chars
+#   node_role      — compute | database | backup
+#   ssh_public_key — SSH public key to install in root authorized_keys
+
+- name: Onboard new Unvara node
+  hosts: all
+  gather_facts: true
+  remote_user: root
+
+  vars:
+    node_name:      "{{ node_name      | mandatory }}"
+    node_role:      "{{ node_role      | mandatory }}"
+    ssh_public_key: "{{ ssh_public_key | mandatory }}"
+
+  roles:
+    - role: unvara-node
