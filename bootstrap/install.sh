@@ -20,7 +20,7 @@ REPO_BASEHUB="${SCRIPT_DIR}/../basehub"
 PYTHON_BIN="python3.10"
 REQUIRED_MAJOR=3
 REQUIRED_MINOR=10
-UNVARA_VERSION="0.1.0"
+UNVARA_VERSION="0.3.0"
 BASEHUB_USER="unvara"
 BASEHUB_INSTALL_DIR="/opt/unvara"
 VENV_DIR="${BASEHUB_INSTALL_DIR}/venv"
@@ -325,14 +325,65 @@ write_config() {
   "node_id": 1,
   "node_ip": "${SERVER_IP}",
   "ssh_public_key": "",
+  "wg_ip": "10.99.0.1",
+  "wg_public_key": "",
   "known_nodes": [
-    {"name": "${NODE_NAME}", "id": 1, "ip": "${SERVER_IP}"}
+    {"name": "${NODE_NAME}", "id": 1, "ip": "${SERVER_IP}", "wg_ip": "10.99.0.1", "wg_public_key": ""}
   ]
 }
 EOF
     chmod 600 "${BASEHUB_INSTALL_DIR}/config.json"
     chown "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}/config.json"
     ok "Config written"
+}
+
+# ── wireguard ──────────────────────────────────────────────────────────────────
+
+setup_wireguard() {
+    step "Installing WireGuard..."
+    apt-get install -y wireguard-tools -qq 2>/dev/null
+    ok "WireGuard installed"
+
+    step "Generating WireGuard keypair..."
+    mkdir -p /opt/unvara/data/wg
+    chmod 700 /opt/unvara/data/wg
+
+    (umask 077; wg genkey > /opt/unvara/data/wg/private.key)
+    chmod 600 /opt/unvara/data/wg/private.key
+    wg pubkey < /opt/unvara/data/wg/private.key \
+        > /opt/unvara/data/wg/public.key
+    chown -R "${BASEHUB_USER}:${BASEHUB_USER}" /opt/unvara/data/wg/
+    ok "WireGuard keypair generated"
+
+    local WG_IP="10.99.0.1"
+    local WG_PRIVKEY
+    WG_PRIVKEY=$(cat /opt/unvara/data/wg/private.key)
+
+    step "Creating WireGuard interface wg0..."
+    mkdir -p /etc/wireguard
+    chmod 700 /etc/wireguard
+    cat > /etc/wireguard/wg0.conf <<EOF
+[Interface]
+PrivateKey = ${WG_PRIVKEY}
+Address = ${WG_IP}/24
+ListenPort = 51820
+EOF
+    chmod 600 /etc/wireguard/wg0.conf
+    # allow unvara user to append peers and reload
+    chown root:"${BASEHUB_USER}" /etc/wireguard/wg0.conf
+    chmod 660 /etc/wireguard/wg0.conf
+    chown root:"${BASEHUB_USER}" /etc/wireguard
+    chmod 750 /etc/wireguard
+
+    # allow unvara to run wg syncconf without a password
+    echo "unvara ALL=(root) NOPASSWD: /usr/bin/wg" \
+        > /etc/sudoers.d/unvara-wg
+    chmod 440 /etc/sudoers.d/unvara-wg
+    ok "WireGuard sudoers rule written"
+
+    systemctl enable wg-quick@wg0 --quiet
+    systemctl start wg-quick@wg0
+    ok "WireGuard interface wg0 up at ${WG_IP}"
 }
 
 # ── systemd service ────────────────────────────────────────────────────────────
@@ -453,6 +504,24 @@ main() {
     set_hostname
     write_service_file
     enable_service
+
+    section "WireGuard"
+    setup_wireguard
+    WG_PUBKEY=$(cat /opt/unvara/data/wg/public.key)
+    "$VENV_PYTHON" -c "
+import json
+with open('/opt/unvara/config.json') as f:
+    c = json.load(f)
+c['wg_public_key'] = '${WG_PUBKEY}'
+c['wg_ip'] = '10.99.0.1'
+for n in c.get('known_nodes', []):
+    if n.get('name') == c.get('node_name'):
+        n['wg_ip'] = '10.99.0.1'
+        n['wg_public_key'] = '${WG_PUBKEY}'
+with open('/opt/unvara/config.json', 'w') as f:
+    json.dump(c, f, indent=2)
+"
+    ok "WireGuard public key saved to config.json"
 
     print_success
 }

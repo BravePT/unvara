@@ -14,8 +14,14 @@
 </div>
 
 {% if not reachable %}
-<div class="warning-banner">
-  ⚠ Node unreachable — showing last known data
+<div class="warning-banner" style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
+  <span>⚠ Node unreachable — showing last known data</span>
+  <button class="btn-danger"
+          hx-delete="/nodes/{{ node.name }}"
+          hx-confirm="Remove {{ node.name }}? This cannot be undone."
+          hx-target="body">
+    Remove Node
+  </button>
 </div>
 {% endif %}
 

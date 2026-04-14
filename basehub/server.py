@@ -7,6 +7,7 @@ import logging
 import platform
 import re
 import socket
+import subprocess
 import time
 from pathlib import Path
 
@@ -40,6 +41,10 @@ KNOWN_NODE_IPS: list[str] = ["127.0.0.1"]
 BASEHUB_PORT = 7700
 CONFIG_PATH   = Path("/opt/unvara/config.json")
 AUTH_CONF     = Path("/opt/unvara/data/auth.conf")
+WG_DIR        = Path("/opt/unvara/data/wg")
+WG_PUB_KEY    = WG_DIR / "public.key"
+WG_CONF       = Path("/etc/wireguard/wg0.conf")
+WG_PORT       = 51820
 _config_cache: dict = {}
 _config_mtime: float = 0.0
 _auth_token:   str  = ""
@@ -138,6 +143,13 @@ class NodeStatus(BaseModel):
 
 class ClusterInfo(BaseModel):
     nodes: list[NodeStatus]
+
+
+class WgPeerRequest(BaseModel):
+    node_name:     str
+    node_ip:       str
+    wg_ip:         str
+    wg_public_key: str
 
 
 class NodeInfo(BaseModel):
@@ -525,6 +537,57 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
     )
 
 
+@app.delete("/nodes/{node_name}", response_class=HTMLResponse)
+async def node_delete(node_name: str) -> HTMLResponse:
+    if not _NODE_NAME_PATTERN.match(node_name):
+        return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
+
+    # Look up the node — refuse to delete a live node
+    node: dict | None = None
+    try:
+        node = database.get_node_by_name(node_name)
+    except Exception:
+        pass
+
+    if node is None:
+        # also check config.json so we can still clean up nodes not in DB
+        config = _load_config()
+        raw = next((n for n in config.get("known_nodes", []) if n.get("name") == node_name), None)
+        if raw is None:
+            return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
+        node = {"name": node_name, "status": "unknown"}
+
+    if node.get("status") == "alive":
+        return HTMLResponse(
+            '<p class="msg-err">Cannot remove a running node. '
+            'Node must be unreachable before it can be deleted.</p>',
+            status_code=409,
+        )
+
+    # Remove from database
+    try:
+        database.delete_node(node_name)
+    except Exception as exc:
+        logger.warning(f"node_delete: DB delete failed for {node_name}: {exc}")
+
+    # Remove from config.json known_nodes
+    def _remove_from_config() -> None:
+        config = _load_config()
+        known = [n for n in config.get("known_nodes", []) if n.get("name") != node_name]
+        config["known_nodes"] = known
+        _save_config(config)
+
+    try:
+        _remove_from_config()
+    except Exception as exc:
+        logger.warning(f"node_delete: config.json update failed for {node_name}: {exc}")
+
+    logger.info(f"node_delete: removed {node_name}")
+    response = HTMLResponse(content="", status_code=200)
+    response.headers["HX-Redirect"] = "/nodes"
+    return response
+
+
 def _normalize_job(raw) -> dict | None:
     """Normalise an OnboardingJob dataclass or a DB dict into a consistent template dict."""
     if raw is None:
@@ -602,6 +665,66 @@ async def nodes_job_progress(request: Request, job_id: str) -> HTMLResponse:
         name="nodes_progress.html",
         context={"job": job},
     )
+
+
+# ── wireguard API (internal — called by Ansible during onboarding) ─────────────
+
+@app.get("/api/wg/pubkey")
+async def wg_pubkey() -> dict:
+    """Return this node's WireGuard public key and VPN IP."""
+    try:
+        pub = WG_PUB_KEY.read_text().strip()
+    except OSError:
+        pub = ""
+    wg_ip = _load_config().get("wg_ip", "")
+    return {"public_key": pub, "wg_ip": wg_ip}
+
+
+@app.post("/api/wg/peer")
+async def wg_add_peer(body: WgPeerRequest) -> dict:
+    """Add a new WireGuard peer. Appends to wg0.conf and reloads the interface."""
+    peer_block = (
+        f"\n[Peer]\n"
+        f"# {body.node_name}\n"
+        f"PublicKey = {body.wg_public_key}\n"
+        f"AllowedIPs = {body.wg_ip}/32\n"
+        f"Endpoint = {body.node_ip}:{WG_PORT}\n"
+        f"PersistentKeepalive = 25\n"
+    )
+
+    def _apply() -> None:
+        with WG_CONF.open("a") as fh:
+            fh.write(peer_block)
+        subprocess.run(
+            "sudo wg syncconf wg0 <(wg-quick strip wg0)",
+            shell=True,
+            executable="/bin/bash",
+            check=True,
+        )
+
+    try:
+        await asyncio.to_thread(_apply)
+    except Exception as exc:
+        logger.error(f"wg_add_peer: failed to apply peer {body.node_name}: {exc}")
+        return {"status": "error", "detail": str(exc)}
+
+    try:
+        database.save_wg_key(body.node_name, body.wg_public_key)
+    except Exception as exc:
+        logger.warning(f"wg_add_peer: DB save_wg_key failed: {exc}")
+
+    logger.info(f"wg_add_peer: peer {body.node_name} ({body.wg_ip}) added")
+    return {"status": "ok", "wg_ip": body.wg_ip}
+
+
+@app.get("/api/wg/peers")
+async def wg_peers() -> list[dict]:
+    """Return all known WireGuard peers from the database."""
+    try:
+        return database.get_wg_peers()
+    except Exception as exc:
+        logger.warning(f"wg_peers: DB unavailable: {exc}")
+        return []
 
 
 # ── login / logout ─────────────────────────────────────────────────────────────

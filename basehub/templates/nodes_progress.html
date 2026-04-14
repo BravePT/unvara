@@ -35,27 +35,47 @@
        hx-target="#nodes-table-wrap"
        hx-swap="outerHTML"></div>
   <div style="margin-top:12px">
-    <button class="btn-refresh"
+    <button class="btn-log-toggle"
             hx-get="/nodes/job/{{ job.job_id }}/log"
             hx-target="#job-log"
-            hx-swap="innerHTML">View Full Log</button>
+            hx-trigger="click once"
+            onclick="
+              var log = document.getElementById('job-log');
+              if (log.style.display === 'none' || log.style.display === '') {
+                log.style.display = 'block';
+                this.textContent = 'Hide Full Log';
+              } else {
+                log.style.display = 'none';
+                this.textContent = 'View Full Log';
+              }
+            ">View Full Log</button>
   </div>
-  <div id="job-log"></div>
+  <div id="job-log" style="display:none"></div>
 
   {% elif job.status == 'failed' %}
   <p class="onboarding-error">&#10007; Onboarding failed: {{ job.error }}</p>
   <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
-    <button class="btn-refresh"
+    <button class="btn-log-toggle"
             hx-get="/nodes/job/{{ job.job_id }}/log"
             hx-target="#job-log"
-            hx-swap="innerHTML">View Full Log</button>
+            hx-trigger="click once"
+            onclick="
+              var log = document.getElementById('job-log');
+              if (log.style.display === 'none' || log.style.display === '') {
+                log.style.display = 'block';
+                this.textContent = 'Hide Full Log';
+              } else {
+                log.style.display = 'none';
+                this.textContent = 'View Full Log';
+              }
+            ">View Full Log</button>
     <button class="btn-refresh" onclick="
       document.getElementById('onboarding-result').innerHTML = '';
       document.getElementById('add-node-form').style.display = 'block';
       document.getElementById('btn-add-node').style.display = 'none';
     ">Try again</button>
   </div>
-  <div id="job-log"></div>
+  <div id="job-log" style="display:none"></div>
   {% endif %}
 
 </div>

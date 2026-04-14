@@ -56,6 +56,7 @@ class OnboardingJob:
     started_at:  float | None  = None
     finished_at: float | None  = None
     log_path:    str           = ""
+    wg_ip:       str           = ""
 
 
 # ── public API ─────────────────────────────────────────────────────────────────
@@ -119,14 +120,40 @@ def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
 
         inv_path = _write_inventory(job.node_ip, password)
 
+        # Assign node identity atomically before starting Ansible
+        wg_ip = ""
+        if _DB_AVAILABLE:
+            try:
+                identity = _db.assign_node_identity(job.node_name, job.node_ip, job.node_role)
+                wg_ip    = identity["wg_ip"]
+                job.wg_ip = wg_ip
+            except Exception as exc:
+                logger.warning(f"[{job.job_id}] assign_node_identity failed: {exc}")
+
+        config              = _load_config()
+        basehub1_public_ip  = config.get("node_ip", "")
+        basehub1_api        = f"http://{basehub1_public_ip}:7700" if basehub1_public_ip else ""
+        basehub1_pubkey     = _read_wg_pubkey()
+        basehub1_token      = _read_auth_token()
+
+        logger.info(
+            f"[{job.job_id}] basehub1_api = {basehub1_api} (from config.json node_ip)"
+        )
+
         cmd = [
             "ansible-playbook",
             str(PLAYBOOK_PATH),
             "-i", inv_path,
             "--extra-vars", json.dumps({
-                "node_name":      job.node_name,
-                "node_role":      job.node_role,
-                "ssh_public_key": ssh_key,
+                "node_name":        job.node_name,
+                "node_role":        job.node_role,
+                "ssh_public_key":   ssh_key,
+                "wg_ip":            wg_ip,
+                "basehub1_ip":      basehub1_public_ip,
+                "basehub1_wg_ip":   "10.99.0.1",
+                "basehub1_pubkey":  basehub1_pubkey,
+                "basehub1_api":     basehub1_api,
+                "basehub1_token":   basehub1_token,
             }),
         ]
 
@@ -309,11 +336,35 @@ def _last_error(job: OnboardingJob) -> str:
 
 # ── config helpers ─────────────────────────────────────────────────────────────
 
+_WG_PUB_KEY  = Path("/opt/unvara/data/wg/public.key")
+_AUTH_CONF   = Path("/opt/unvara/data/auth.conf")
+
+
 def _load_config() -> dict:
     if not CONFIG_PATH.exists():
         return {}
     with CONFIG_PATH.open() as f:
         return json.load(f)
+
+
+def _read_wg_pubkey() -> str:
+    """Read this node's WireGuard public key, or empty string if not generated yet."""
+    try:
+        return _WG_PUB_KEY.read_text().strip()
+    except OSError:
+        return ""
+
+
+def _read_auth_token() -> str:
+    """Read the BaseHub auth token from auth.conf."""
+    try:
+        for line in _AUTH_CONF.read_text().splitlines():
+            line = line.strip()
+            if line.startswith("BASEHUB_TOKEN="):
+                return line[len("BASEHUB_TOKEN="):]
+    except OSError:
+        pass
+    return ""
 
 
 def _save_config(config: dict) -> None:
@@ -325,6 +376,16 @@ def _save_config(config: dict) -> None:
 
 
 def _register_node(job: OnboardingJob) -> None:
+    # Read WG public key from DB (set by save_wg_key during ansible)
+    wg_public_key = ""
+    if _DB_AVAILABLE:
+        try:
+            node_db = _db.get_node_by_name(job.node_name)
+            if node_db:
+                wg_public_key = node_db.get("wg_public_key") or ""
+        except Exception:
+            pass
+
     with _config_lock:
         config = _load_config()
         known  = config.get("known_nodes", [])
@@ -333,18 +394,27 @@ def _register_node(job: OnboardingJob) -> None:
         if existing:
             existing["ip"]   = job.node_ip
             existing["role"] = job.node_role
+            if job.wg_ip:
+                existing["wg_ip"] = job.wg_ip
+            if wg_public_key:
+                existing["wg_public_key"] = wg_public_key
             logger.info(f"[{job.job_id}] Updated existing node {job.node_name} in config.json")
         else:
             next_id = max((n.get("id", 0) for n in known), default=0) + 1
-            known.append({
+            entry: dict = {
                 "name": job.node_name,
                 "id":   next_id,
                 "ip":   job.node_ip,
                 "role": job.node_role,
-            })
+            }
+            if job.wg_ip:
+                entry["wg_ip"] = job.wg_ip
+            if wg_public_key:
+                entry["wg_public_key"] = wg_public_key
+            known.append(entry)
             logger.info(
                 f"[{job.job_id}] Registered {job.node_name} (id={next_id}) "
-                f"at {job.node_ip} in config.json"
+                f"at {job.node_ip} wg_ip={job.wg_ip} in config.json"
             )
 
         config["known_nodes"] = known

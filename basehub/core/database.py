@@ -35,6 +35,17 @@ def _connect():
 
 # ── schema ─────────────────────────────────────────────────────────────────────
 
+def _derive_wg_ip(node_id: int, role: str) -> str:
+    """Derive a WireGuard VPN IP from node_id and role."""
+    if role == "database":
+        subnet = "10.99.2"
+    elif role == "backup":
+        subnet = "10.99.3"
+    else:  # compute, basehub, unknown
+        subnet = "10.99.0"
+    return f"{subnet}.{node_id}"
+
+
 def init_db() -> None:
     """Create tables if they do not exist."""
     with _connect() as conn:
@@ -47,9 +58,14 @@ def init_db() -> None:
                     role           TEXT NOT NULL,
                     status         TEXT NOT NULL DEFAULT 'unknown',
                     registered_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-                    last_seen      TIMESTAMPTZ
+                    last_seen      TIMESTAMPTZ,
+                    wg_ip          VARCHAR(20),
+                    wg_public_key  VARCHAR(100)
                 )
             """)
+            # safe migration — adds columns to existing tables
+            cur.execute("ALTER TABLE nodes ADD COLUMN IF NOT EXISTS wg_ip VARCHAR(20)")
+            cur.execute("ALTER TABLE nodes ADD COLUMN IF NOT EXISTS wg_public_key VARCHAR(100)")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS onboarding_jobs (
                     id             UUID PRIMARY KEY,
@@ -104,6 +120,64 @@ def get_nodes() -> list[dict]:
                 FROM nodes ORDER BY id
             """)
             return [dict(row) for row in cur.fetchall()]
+
+
+def assign_node_identity(name: str, ip: str, role: str) -> dict:
+    """Atomically assign node_id and wg_ip. Returns {node_id, wg_ip}.
+
+    If the node already exists, returns its existing identity without change.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO nodes (name, ip, role)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (name) DO UPDATE
+                  SET ip = EXCLUDED.ip, role = EXCLUDED.role
+                RETURNING id, wg_ip
+            """, (name, ip, role))
+            node_id, existing_wg_ip = cur.fetchone()
+            if existing_wg_ip:
+                conn.commit()
+                return {"node_id": node_id, "wg_ip": existing_wg_ip}
+            wg_ip = _derive_wg_ip(node_id, role)
+            cur.execute("UPDATE nodes SET wg_ip = %s WHERE id = %s", (wg_ip, node_id))
+        conn.commit()
+    return {"node_id": node_id, "wg_ip": wg_ip}
+
+
+def save_wg_key(node_name: str, wg_public_key: str) -> None:
+    """Persist the WireGuard public key for a node."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE nodes SET wg_public_key = %s WHERE name = %s",
+                (wg_public_key, node_name),
+            )
+        conn.commit()
+
+
+def get_wg_peers() -> list[dict]:
+    """Return all nodes that have a WireGuard public key, ordered by id."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT name, wg_ip, wg_public_key, ip AS public_ip
+                FROM nodes
+                WHERE wg_public_key IS NOT NULL AND wg_public_key != ''
+                ORDER BY id
+            """)
+            return [dict(row) for row in cur.fetchall()]
+
+
+def delete_node(name: str) -> bool:
+    """Delete a node record by name. Returns True if a row was deleted."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM nodes WHERE name = %s", (name,))
+            deleted = cur.rowcount > 0
+        conn.commit()
+    return deleted
 
 
 def get_node_by_name(name: str) -> dict | None:

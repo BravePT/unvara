@@ -1,0 +1,92 @@
+---
+# Set up WireGuard on new node and register it with BaseHub 1.
+# Required extra-vars: wg_ip, basehub1_ip, basehub1_wg_ip,
+#                      basehub1_pubkey, basehub1_api, basehub1_token
+
+- name: Install WireGuard tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    update_cache: false
+
+- name: Create WireGuard key directory
+  ansible.builtin.file:
+    path: /opt/unvara/data/wg
+    state: directory
+    owner: unvara
+    group: unvara
+    mode: '0700'
+
+- name: Generate WireGuard private key
+  ansible.builtin.shell:
+    cmd: wg genkey
+  register: wg_genkey_result
+  no_log: true
+
+- name: Write private key to file
+  ansible.builtin.copy:
+    content: "{{ wg_genkey_result.stdout }}\n"
+    dest: /opt/unvara/data/wg/private.key
+    owner: unvara
+    group: unvara
+    mode: '0600'
+  no_log: true
+
+- name: Derive WireGuard public key
+  ansible.builtin.shell:
+    cmd: "printf '%s' {{ wg_genkey_result.stdout | quote }} | wg pubkey"
+  register: wg_pubkey_result
+
+- name: Write public key to file
+  ansible.builtin.copy:
+    content: "{{ wg_pubkey_result.stdout }}\n"
+    dest: /opt/unvara/data/wg/public.key
+    owner: unvara
+    group: unvara
+    mode: '0644'
+
+- name: Write wg0.conf
+  ansible.builtin.copy:
+    dest: /etc/wireguard/wg0.conf
+    mode: '0600'
+    content: |
+      [Interface]
+      PrivateKey = {{ wg_genkey_result.stdout }}
+      Address = {{ wg_ip }}/24
+      ListenPort = 51820
+
+      [Peer]
+      # BaseHub 1
+      PublicKey = {{ basehub1_pubkey }}
+      AllowedIPs = 10.99.0.0/24
+      Endpoint = {{ basehub1_ip }}:51820
+      PersistentKeepalive = 25
+  no_log: true
+
+- name: Enable and start wg-quick@wg0
+  ansible.builtin.systemd:
+    name: wg-quick@wg0
+    enabled: true
+    state: started
+
+- name: Register this node with BaseHub 1
+  ansible.builtin.uri:
+    url: "{{ basehub1_api }}/api/wg/peer"
+    method: POST
+    headers:
+      Content-Type: "application/json"
+      X-Unvara-Token: "{{ basehub1_token }}"
+    body_format: json
+    body:
+      node_name: "{{ node_name }}"
+      node_ip: "{{ ansible_host }}"
+      wg_ip: "{{ wg_ip }}"
+      wg_public_key: "{{ wg_pubkey_result.stdout }}"
+    status_code: 200
+    timeout: 15
+
+- name: Verify WireGuard tunnel to BaseHub 1
+  ansible.builtin.command:
+    cmd: "ping -c 3 -W 2 {{ basehub1_wg_ip }}"
+  register: ping_result
+  failed_when: ping_result.rc != 0

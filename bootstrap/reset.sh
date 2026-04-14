@@ -92,7 +92,17 @@ step "Removing /opt/unvara/..."
 rm -rf /opt/unvara/
 ok "/opt/unvara/ removed"
 
-# ── 7. remove /etc/hosts entry ─────────────────────────────────────────────────
+# ── 7. remove WireGuard ────────────────────────────────────────────────────────
+
+step "Removing WireGuard..."
+systemctl stop wg-quick@wg0 2>/dev/null || true
+systemctl disable wg-quick@wg0 2>/dev/null || true
+rm -f /etc/wireguard/wg0.conf
+rm -rf /etc/wireguard/
+rm -f /etc/sudoers.d/unvara-wg
+ok "WireGuard removed"
+
+# ── 9. remove /etc/hosts entry ─────────────────────────────────────────────────
 
 step "Cleaning up /etc/hosts..."
 # remove any line added by install.sh: "127.0.1.1  <nodename>"
@@ -100,7 +110,7 @@ step "Cleaning up /etc/hosts..."
 sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
 ok "/etc/hosts cleaned"
 
-# ── 8. reset hostname ──────────────────────────────────────────────────────────
+# ── 10. reset hostname ─────────────────────────────────────────────────────────
 
 step "Resetting hostname to 'RCPC'..."
 hostnamectl set-hostname RCPC

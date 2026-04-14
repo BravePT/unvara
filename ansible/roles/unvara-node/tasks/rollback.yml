@@ -26,3 +26,19 @@
   ansible.builtin.service:
     name: sshd
     state: restarted
+
+- name: Stop and disable WireGuard interface
+  ansible.builtin.systemd:
+    name: wg-quick@wg0
+    state: stopped
+    enabled: false
+  ignore_errors: true
+
+- name: Remove WireGuard config and keys
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/wireguard/wg0.conf
+    - /opt/unvara/data/wg
+  ignore_errors: true
