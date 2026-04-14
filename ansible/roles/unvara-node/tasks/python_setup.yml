@@ -36,5 +36,6 @@
       - python-multipart
       - jinja2
       - psycopg2-binary
+      - httpx
     virtualenv: /opt/unvara/venv
     state: present

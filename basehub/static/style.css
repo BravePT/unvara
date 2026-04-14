@@ -49,6 +49,13 @@ body {
   font-weight: 600;
 }
 
+.version {
+  display: block;
+  color: #484f58;
+  font-size: 10px;
+  margin-top: 2px;
+}
+
 .nav-links {
   list-style: none;
   display: flex;
@@ -467,6 +474,145 @@ body {
   padding: 12px 16px;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* ── node grid (dashboard) ───────────────────────────── */
+
+.node-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.node-card {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.2s;
+}
+
+.node-card.unreachable {
+  border-color: rgba(248, 81, 73, 0.4);
+  opacity: 0.75;
+}
+
+.node-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.node-card-name {
+  color: #e6edf3;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-card-name:hover {
+  color: #58a6ff;
+}
+
+.local-badge {
+  background: rgba(88, 166, 255, 0.1);
+  border: 1px solid rgba(88, 166, 255, 0.3);
+  border-radius: 4px;
+  color: #58a6ff;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  padding: 1px 6px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.node-card-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metric-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.metric-label {
+  color: #8b949e;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.metric-value {
+  color: #c9d1d9;
+  font-size: 11px;
+}
+
+.node-card-uptime {
+  color: #8b949e;
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.node-card-unreachable-msg {
+  color: #8b949e;
+  font-size: 12px;
+  padding-top: 4px;
+}
+
+/* ── node detail ─────────────────────────────────────── */
+
+.back-link {
+  color: #8b949e;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: #c9d1d9;
+}
+
+.role-badge {
+  background: #21262d;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  color: #8b949e;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  padding: 2px 8px;
+  text-transform: uppercase;
+}
+
+.warning-banner {
+  background: rgba(210, 153, 34, 0.08);
+  border: 1px solid rgba(210, 153, 34, 0.4);
+  border-radius: 6px;
+  color: #d29922;
+  font-size: 13px;
+  margin-bottom: 28px;
+  padding: 10px 16px;
+}
+
+.detail-key {
+  color: #8b949e;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  width: 160px;
 }
 
 /* ── setup wizard ────────────────────────────────────── */

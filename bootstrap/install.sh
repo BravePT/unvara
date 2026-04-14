@@ -198,8 +198,8 @@ setup_venv() {
 
     step "Installing Python dependencies..."
     "$VENV_PIP" install --quiet --upgrade pip
-    "$VENV_PIP" install --quiet psutil fastapi uvicorn python-multipart jinja2 psycopg2-binary
-    ok "psutil, fastapi, uvicorn, python-multipart, jinja2, psycopg2-binary installed into venv"
+    "$VENV_PIP" install --quiet psutil fastapi uvicorn python-multipart jinja2 psycopg2-binary httpx
+    ok "psutil, fastapi, uvicorn, python-multipart, jinja2, psycopg2-binary, httpx installed into venv"
 
 }
 
@@ -287,6 +287,7 @@ copy_files() {
 
     cp "${REPO_BASEHUB}/server.py"         "${BASEHUB_INSTALL_DIR}/server.py"
     cp "${REPO_BASEHUB}/__init__.py"       "${BASEHUB_INSTALL_DIR}/__init__.py"
+    cp "${REPO_BASEHUB}/VERSION"           "${BASEHUB_INSTALL_DIR}/VERSION"
 
     find "${REPO_BASEHUB}/core" -name "*.py" | while read -r f; do
         cp "$f" "${BASEHUB_INSTALL_DIR}/core/$(basename "$f")"
@@ -310,6 +311,10 @@ copy_files() {
 
     chown -R "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}"
     ok "All files copied"
+
+    test -f "${BASEHUB_INSTALL_DIR}/server.py"          || die "server.py missing after copy"
+    test -f "${BASEHUB_INSTALL_DIR}/core/onboarding.py" || die "onboarding.py missing after copy"
+    ok "Key files verified"
 }
 
 write_config() {

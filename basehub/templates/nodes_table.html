@@ -13,7 +13,7 @@
       <tbody>
         {% for n in nodes %}
         <tr>
-          <td class="ip">{{ n.name }}</td>
+          <td class="ip"><a href="/nodes/{{ n.name }}" style="color:#58a6ff; text-decoration:none;">{{ n.name }}</a></td>
           <td class="ip">{{ n.ip }}</td>
           <td>
             <span class="status-dot {{ n.status }}"></span>

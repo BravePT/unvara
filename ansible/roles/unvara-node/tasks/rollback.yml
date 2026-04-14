@@ -1,0 +1,28 @@
+---
+# Reverses ssh_harden.yml changes on onboarding failure.
+# Leaves the node in its original state: password auth works, no partial installation.
+
+- name: Re-enable SSH password authentication
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PasswordAuthentication'
+    line: 'PasswordAuthentication yes'
+    state: present
+
+- name: Remove Unvara SSH public key from root authorized_keys
+  ansible.posix.authorized_key:
+    user: root
+    state: absent
+    key: "{{ ssh_public_key }}"
+
+- name: Restore PermitRootLogin to yes
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PermitRootLogin'
+    line: 'PermitRootLogin yes'
+    state: present
+
+- name: Restart sshd
+  ansible.builtin.service:
+    name: sshd
+    state: restarted

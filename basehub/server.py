@@ -10,6 +10,8 @@ import socket
 import time
 from pathlib import Path
 
+import httpx
+
 from starlette.middleware.base import BaseHTTPMiddleware
 
 if not Path("core/heartbeat.py").exists():
@@ -44,6 +46,7 @@ _auth_token:   str  = ""
 
 _templates_path = Path(__file__).parent / "templates"
 _static_path = Path(__file__).parent / "static"
+VERSION_PATH  = Path("/opt/unvara/VERSION")
 
 app = FastAPI(title="Unvara BaseHub", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=_static_path), name="static")
@@ -51,6 +54,15 @@ templates = Jinja2Templates(directory=_templates_path)
 
 # register a `min` filter so templates can do {{ value | min(100) }}
 templates.env.filters["min"] = lambda value, cap: min(value, cap)
+
+# inject version into every template automatically
+def _load_version() -> str:
+    try:
+        return VERSION_PATH.read_text().strip()
+    except OSError:
+        return "unknown"
+
+templates.env.globals["version"] = _load_version()
 
 
 # ── auth ───────────────────────────────────────────────────────────────────────
@@ -139,6 +151,7 @@ class NodeInfo(BaseModel):
     ram: RamInfo
     disk: DiskInfo
     role: str
+    version: str = "unknown"
 
 
 # ── helpers ────────────────────────────────────────────────────────────────────
@@ -218,6 +231,7 @@ def _collect_node_info() -> NodeInfo:
             percent=disk.percent,
         ),
         role=config.get("role", NODE_ROLE),
+        version=_load_version(),
     )
 
 
@@ -235,21 +249,95 @@ async def _collect_cluster() -> ClusterInfo:
     return ClusterInfo(nodes=sorted(nodes, key=lambda n: n.ip))
 
 
+async def _collect_all_nodes() -> list[dict]:
+    """Fetch live status for every known cluster node. Local node always first."""
+    local_ip   = _primary_ip()
+    config     = _load_config()
+    local_name = config.get("node_name", "")
+
+    # Build deduplicated record list: DB first, config fills gaps
+    seen_names: set[str] = set()
+    all_records: list[dict] = []
+    try:
+        for n in database.get_nodes():
+            all_records.append({"name": n["name"], "ip": n["ip"], "role": n.get("role", "compute")})
+            seen_names.add(n["name"])
+    except Exception:
+        pass
+    for n in config.get("known_nodes", []):
+        name = n.get("name", "")
+        if name and name not in seen_names:
+            all_records.append({"name": name, "ip": n.get("ip", ""), "role": n.get("role", "compute")})
+            seen_names.add(name)
+    # Ensure local node is present even on a fresh install
+    if local_name and local_name not in seen_names:
+        all_records.insert(0, {"name": local_name, "ip": local_ip, "role": config.get("role", NODE_ROLE)})
+
+    # Local node first, DB order preserved among the rest
+    all_records.sort(key=lambda n: 0 if (n["ip"] == local_ip or n["name"] == local_name) else 1)
+
+    async def fetch_one(record: dict) -> dict:
+        is_local = record["ip"] == local_ip or record["name"] == local_name
+        if is_local:
+            info = _collect_node_info()
+            return {
+                "name":        info.node_name,
+                "ip":          info.ip,
+                "role":        info.role,
+                "status":      "alive",
+                "reachable":   True,
+                "is_local":    True,
+                "cpu_percent": info.cpu_percent,
+                "ram":         info.ram.model_dump(),
+                "disk":        info.disk.model_dump(),
+                "uptime":      info.uptime,
+            }
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                resp = await client.get(f"http://{record['ip']}:{BASEHUB_PORT}/node")
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return {
+                        "name":        record["name"],
+                        "ip":          record["ip"],
+                        "role":        data.get("role", record["role"]),
+                        "status":      "alive",
+                        "reachable":   True,
+                        "is_local":    False,
+                        "cpu_percent": data.get("cpu_percent"),
+                        "ram":         data.get("ram"),
+                        "disk":        data.get("disk"),
+                        "uptime":      data.get("uptime"),
+                    }
+        except Exception:
+            pass
+        return {
+            "name":        record["name"],
+            "ip":          record["ip"],
+            "role":        record["role"],
+            "status":      "unreachable",
+            "reachable":   False,
+            "is_local":    False,
+            "cpu_percent": None,
+            "ram":         None,
+            "disk":        None,
+            "uptime":      None,
+        }
+
+    return list(await asyncio.gather(*[fetch_one(r) for r in all_records]))
+
+
 # ── routes ─────────────────────────────────────────────────────────────────────
 
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
     if not _has_ssh_key():
         return RedirectResponse(url="/setup", status_code=302)
-    node_data = _collect_node_info()
-    cluster = await _collect_cluster()
+    nodes = await _collect_all_nodes()
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context={
-            "node": node_data.model_dump(),
-            "cluster": cluster.model_dump(),
-        },
+        context={"nodes": nodes},
     )
 
 
@@ -278,15 +366,11 @@ async def setup_ssh_key(key: str = Form(...)) -> HTMLResponse:
 
 @app.get("/dashboard/fragment", response_class=HTMLResponse)
 async def dashboard_fragment(request: Request) -> HTMLResponse:
-    node_data = _collect_node_info()
-    cluster = await _collect_cluster()
+    nodes = await _collect_all_nodes()
     return templates.TemplateResponse(
         request=request,
         name="dashboard_fragment.html",
-        context={
-            "node": node_data.model_dump(),
-            "cluster": cluster.model_dump(),
-        },
+        context={"nodes": nodes},
     )
 
 
@@ -365,6 +449,82 @@ async def nodes_table(request: Request) -> HTMLResponse:
     )
 
 
+@app.get("/nodes/{node_name}", response_class=HTMLResponse)
+async def node_detail(request: Request, node_name: str) -> HTMLResponse:
+    if not _NODE_NAME_PATTERN.match(node_name):
+        return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
+
+    # Look up node record — DB first, config.json fallback
+    node: dict | None = None
+    try:
+        node = database.get_node_by_name(node_name)
+    except Exception:
+        pass
+
+    if node is None:
+        config = _load_config()
+        raw = next((n for n in config.get("known_nodes", []) if n.get("name") == node_name), None)
+        if raw:
+            node = {
+                "name":          raw.get("name"),
+                "ip":            raw.get("ip", ""),
+                "role":          raw.get("role", "compute"),
+                "status":        "unknown",
+                "registered_at": None,
+                "last_seen":     None,
+            }
+
+    if node is None:
+        return HTMLResponse(
+            '<div style="padding:40px;"><p class="msg-err">Node not found.</p>'
+            '<a href="/nodes" style="color:#58a6ff;">← Back to Nodes</a></div>',
+            status_code=404,
+        )
+
+    # Format timestamps for display
+    def _fmt_ts(ts) -> str:
+        if ts is None:
+            return "—"
+        return ts.strftime("%Y-%m-%d %H:%M UTC") if hasattr(ts, "strftime") else str(ts)
+
+    node["registered_at"] = _fmt_ts(node.get("registered_at"))
+    node["last_seen"]      = _fmt_ts(node.get("last_seen"))
+
+    # Fetch live data — skip HTTP for the local node
+    live: dict | None = None
+    reachable = False
+    if node["name"] == _load_config().get("node_name"):
+        live = _collect_node_info().model_dump()
+        reachable = True
+    else:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(f"http://{node['ip']}:{BASEHUB_PORT}/node")
+                if resp.status_code == 200:
+                    live = resp.json()
+                    reachable = True
+        except Exception:
+            pass
+
+    # Latest onboarding job ID
+    job_id: str | None = None
+    try:
+        job_id = database.get_latest_job_for_node(node_name)
+    except Exception:
+        pass
+
+    return templates.TemplateResponse(
+        request=request,
+        name="node_detail.html",
+        context={
+            "node":      node,
+            "live":      live,
+            "reachable": reachable,
+            "job_id":    job_id,
+        },
+    )
+
+
 def _normalize_job(raw) -> dict | None:
     """Normalise an OnboardingJob dataclass or a DB dict into a consistent template dict."""
     if raw is None:
@@ -401,6 +561,19 @@ async def nodes_add(
         return HTMLResponse('<p class="msg-err">Invalid node name. Use a–z, 0–9, hyphens, 2–12 chars.</p>')
     if role not in ("compute", "database", "backup"):
         return HTMLResponse(f'<p class="msg-err">Unknown role: {role}</p>')
+    try:
+        existing = database.get_nodes()
+        if any(n["name"] == node_name for n in existing):
+            return HTMLResponse(
+                f'<p class="msg-err">Node name "{node_name}" is already in use. Choose a different name.</p>'
+            )
+    except Exception:
+        config = _load_config()
+        known = config.get("known_nodes", [])
+        if any(n.get("name") == node_name for n in known):
+            return HTMLResponse(
+                f'<p class="msg-err">Node name "{node_name}" is already in use. Choose a different name.</p>'
+            )
     ssh_key = _load_config().get("ssh_public_key", "")
     logger.info(f"Add node requested: name={node_name!r} ip={ip!r} role={role!r}")
     try:

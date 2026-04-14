@@ -3,80 +3,64 @@
      hx-trigger="every 10s"
      hx-swap="outerHTML">
 
-  <div class="section">
-    <p class="section-label">This Node</p>
-    <div class="cards">
+  {% if nodes %}
+  <div class="node-grid">
+    {% for node in nodes %}
+    <div class="node-card {% if not node.reachable %}unreachable{% endif %}">
 
-      <div class="card">
-        <div class="card-label">CPU</div>
-        <div class="card-value">{{ node.cpu_percent }}%</div>
+      <div class="node-card-header">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+          <span class="status-dot {% if node.reachable %}alive{% else %}unreachable{% endif %}"></span>
+          <a href="/nodes/{{ node.name }}" class="node-card-name">{{ node.name }}</a>
+          {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
+        </div>
+        <span class="role-badge">{{ node.role }}</span>
+      </div>
+
+      {% if node.reachable %}
+      <div class="node-card-metrics">
+
+        <div class="metric-row">
+          <span class="metric-label">CPU</span>
+          <span class="metric-value">{{ node.cpu_percent }}%</span>
+        </div>
         <div class="progress">
           <div class="progress-fill {% if node.cpu_percent >= 90 %}crit{% elif node.cpu_percent >= 70 %}warn{% endif %}"
                style="width: {{ node.cpu_percent | min(100) }}%"></div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="card-label">RAM</div>
-        <div class="card-value">{{ node.ram.percent }}%</div>
-        <div class="card-sub">{{ node.ram.used_gb }} GB / {{ node.ram.total_gb }} GB</div>
+        <div class="metric-row">
+          <span class="metric-label">RAM</span>
+          <span class="metric-value">{{ node.ram.used_gb }} / {{ node.ram.total_gb }} GB</span>
+        </div>
         <div class="progress">
           <div class="progress-fill {% if node.ram.percent >= 90 %}crit{% elif node.ram.percent >= 70 %}warn{% endif %}"
                style="width: {{ node.ram.percent | min(100) }}%"></div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="card-label">Disk</div>
-        <div class="card-value">{{ node.disk.percent }}%</div>
-        <div class="card-sub">{{ node.disk.used_gb }} GB / {{ node.disk.total_gb }} GB</div>
+        <div class="metric-row">
+          <span class="metric-label">Disk</span>
+          <span class="metric-value">{{ node.disk.used_gb }} / {{ node.disk.total_gb }} GB</span>
+        </div>
         <div class="progress">
           <div class="progress-fill {% if node.disk.percent >= 90 %}crit{% elif node.disk.percent >= 70 %}warn{% endif %}"
                style="width: {{ node.disk.percent | min(100) }}%"></div>
         </div>
+
+        <div class="node-card-uptime">↑ {{ node.uptime }}</div>
+
       </div>
-
-      <div class="card">
-        <div class="card-label">Uptime</div>
-        <div class="card-value" style="font-size: 16px; padding-top: 4px;">{{ node.uptime }}</div>
-      </div>
-
-      <div class="card">
-        <div class="card-label">OS</div>
-        <div class="card-value" style="font-size: 13px; padding-top: 4px;">{{ node.os }}</div>
-        <div class="card-sub">{{ node.arch }}</div>
-      </div>
-
-    </div>
-  </div>
-
-  <div class="section">
-    <p class="section-label">Cluster</p>
-    <div class="cluster-table-wrap">
-      {% if cluster.nodes %}
-      <table class="cluster-table">
-        <thead>
-          <tr>
-            <th>IP</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for n in cluster.nodes %}
-          <tr>
-            <td class="ip">{{ n.ip }}</td>
-            <td>
-              <span class="status-dot {{ n.status }}"></span>
-              <span class="status-{{ n.status }}">{{ n.status }}</span>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
       {% else %}
-      <p class="empty">No nodes found.</p>
+      <div class="node-card-metrics node-card-unreachable-msg">
+        Node unreachable
+      </div>
       {% endif %}
+
     </div>
+    {% endfor %}
   </div>
+  {% else %}
+  <p class="empty">No nodes found.</p>
+  {% endif %}
 
 </div>

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% set active = "nodes" %}
+
+{% block content %}
+
+<div class="page-header">
+  <a href="/nodes" class="back-link">← Back to Nodes</a>
+  <div style="display:flex; align-items:center; gap:12px; margin-top:10px;">
+    <h1 class="page-title">{{ node.name }}</h1>
+    <span class="role-badge">{{ node.role }}</span>
+    <span class="status-dot {{ node.status }}"></span>
+    <span class="status-{{ node.status }}">{{ node.status }}</span>
+  </div>
+</div>
+
+{% if not reachable %}
+<div class="warning-banner">
+  ⚠ Node unreachable — showing last known data
+</div>
+{% endif %}
+
+<!-- ── live stats ──────────────────────────────────────────────────── -->
+
+{% if reachable and live %}
+<div class="section">
+  <p class="section-label">Live Stats</p>
+  <div class="cards">
+
+    <div class="card">
+      <div class="card-label">CPU</div>
+      <div class="card-value">{{ live.cpu_percent }}%</div>
+      <div class="progress">
+        <div class="progress-fill {% if live.cpu_percent >= 90 %}crit{% elif live.cpu_percent >= 70 %}warn{% endif %}"
+             style="width: {{ live.cpu_percent | min(100) }}%"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">RAM</div>
+      <div class="card-value">{{ live.ram.percent }}%</div>
+      <div class="card-sub">{{ live.ram.used_gb }} GB / {{ live.ram.total_gb }} GB</div>
+      <div class="progress">
+        <div class="progress-fill {% if live.ram.percent >= 90 %}crit{% elif live.ram.percent >= 70 %}warn{% endif %}"
+             style="width: {{ live.ram.percent | min(100) }}%"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Disk</div>
+      <div class="card-value">{{ live.disk.percent }}%</div>
+      <div class="card-sub">{{ live.disk.used_gb }} GB / {{ live.disk.total_gb }} GB</div>
+      <div class="progress">
+        <div class="progress-fill {% if live.disk.percent >= 90 %}crit{% elif live.disk.percent >= 70 %}warn{% endif %}"
+             style="width: {{ live.disk.percent | min(100) }}%"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Uptime</div>
+      <div class="card-value" style="font-size:16px; padding-top:4px;">{{ live.uptime }}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">OS</div>
+      <div class="card-value" style="font-size:13px; padding-top:4px;">{{ live.os }}</div>
+      <div class="card-sub">{{ live.arch }}</div>
+    </div>
+
+  </div>
+</div>
+{% endif %}
+
+<!-- ── node info ───────────────────────────────────────────────────── -->
+
+<div class="section">
+  <p class="section-label">Node Info</p>
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <tbody>
+        <tr>
+          <td class="detail-key">IP Address</td>
+          <td class="ip">{{ node.ip }}</td>
+        </tr>
+        {% if reachable and live and live.version and live.version != "unknown" %}
+        <tr>
+          <td class="detail-key">Version</td>
+          <td style="color:#c9d1d9;">v{{ live.version }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="detail-key">Role</td>
+          <td><span class="role-badge">{{ node.role }}</span></td>
+        </tr>
+        <tr>
+          <td class="detail-key">Registered</td>
+          <td style="color:#8b949e;">{{ node.registered_at }}</td>
+        </tr>
+        <tr>
+          <td class="detail-key">Last Seen</td>
+          <td style="color:#8b949e;">{{ node.last_seen }}</td>
+        </tr>
+        {% if job_id %}
+        <tr>
+          <td class="detail-key">Onboarding Job</td>
+          <td>
+            <a href="/nodes/job/{{ job_id }}/log"
+               style="color:#58a6ff; font-size:11px; font-family:'Courier New',monospace;">
+              {{ job_id }}
+            </a>
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

@@ -21,7 +21,10 @@
     </button>
   </div>
 
-  <div id="nodes-table-wrap">
+  <div id="nodes-table-wrap"
+       hx-get="/nodes/table"
+       hx-trigger="every 10s"
+       hx-swap="outerHTML">
     {% include "nodes_table.html" %}
   </div>
 </div>

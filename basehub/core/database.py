@@ -106,6 +106,32 @@ def get_nodes() -> list[dict]:
             return [dict(row) for row in cur.fetchall()]
 
 
+def get_node_by_name(name: str) -> dict | None:
+    """Return a single node record by name, or None if not found."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT id, name, ip, role, status, registered_at, last_seen
+                FROM nodes WHERE name = %s
+            """, (name,))
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+
+def get_latest_job_for_node(node_name: str) -> str | None:
+    """Return the UUID of the most recent onboarding job for a node, or None."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT id FROM onboarding_jobs
+                WHERE node_name = %s
+                ORDER BY started_at DESC
+                LIMIT 1
+            """, (node_name,))
+            row = cur.fetchone()
+            return str(row[0]) if row else None
+
+
 # ── jobs ───────────────────────────────────────────────────────────────────────
 
 def create_job(node_name: str, node_ip: str, node_role: str) -> str:

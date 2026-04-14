@@ -16,5 +16,11 @@
     node_role:      "{{ node_role      | mandatory }}"
     ssh_public_key: "{{ ssh_public_key | mandatory }}"
 
-  roles:
-    - role: unvara-node
+  tasks:
+    - block:
+        - include_role:
+            name: unvara-node
+      rescue:
+        - include_tasks: ../roles/unvara-node/tasks/rollback.yml
+        - fail:
+            msg: "Onboarding failed and was rolled back"

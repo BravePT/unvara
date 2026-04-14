@@ -3,8 +3,9 @@
   ansible.builtin.wait_for:
     host: "{{ ansible_default_ipv4.address }}"
     port: 7700
-    timeout: 30
-    msg: "BaseHub did not come up on port 7700 within 30 seconds"
+    timeout: 60
+    delay: 5
+    msg: "BaseHub did not come up on port 7700 within 60 seconds"
 
 - name: Check BaseHub /health endpoint
   ansible.builtin.uri:
