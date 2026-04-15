@@ -149,11 +149,48 @@ check_apt() {
     command -v apt-get &>/dev/null || die "apt-get not found. Ubuntu/Debian is required."
 }
 
+is_private_ip() {
+    local ip="$1"
+    [[ "$ip" =~ ^10\. ]] && return 0
+    [[ "$ip" =~ ^172\.(1[6-9]|2[0-9]|3[01])\. ]] && return 0
+    [[ "$ip" =~ ^192\.168\. ]] && return 0
+    return 1
+}
+
 detect_system() {
     OS="$(uname -s)"
     ARCH="$(uname -m)"
     SERVER_IP="$(ip route get 1.1.1.1 2>/dev/null | awk '{print $7; exit}')" \
         || SERVER_IP="$(hostname -I | awk '{print $1}')"
+
+    if is_private_ip "$SERVER_IP"; then
+        warn "Detected private IP: ${SERVER_IP}"
+        echo -e "   Nodes on external networks won't reach this machine."
+        echo
+
+        local PUBLIC_IP
+        PUBLIC_IP=$(curl -s --max-time 5 https://api.ipify.org \
+                    || curl -s --max-time 5 https://icanhazip.com \
+                    || echo "")
+
+        if [[ -n "$PUBLIC_IP" ]]; then
+            echo -e "   Detected public IP: ${PUBLIC_IP}"
+            echo -ne "   Use public IP? (recommended) [Y/n]: "
+            local answer
+            read -r answer
+            if [[ -z "$answer" || "$answer" =~ ^[Yy]$ ]]; then
+                SERVER_IP="$PUBLIC_IP"
+            fi
+        else
+            echo -e "   Could not detect public IP automatically."
+            echo -ne "   Enter your public IP (or Enter to keep ${SERVER_IP}): "
+            local USER_IP
+            read -r USER_IP
+            [[ -n "$USER_IP" ]] && SERVER_IP="$USER_IP"
+        fi
+    fi
+
+    ok "Using IP: ${SERVER_IP}"
 }
 
 # ── python ─────────────────────────────────────────────────────────────────────
@@ -473,7 +510,7 @@ main() {
     check_root
     check_apt
     detect_system
-    ok "OS: ${OS}  Arch: ${ARCH}  IP: ${SERVER_IP}"
+    ok "OS: ${OS}  Arch: ${ARCH}"
 
     section "Setup"
     ask_cluster_position
