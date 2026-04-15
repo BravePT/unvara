@@ -11,7 +11,9 @@ import subprocess
 import time
 from pathlib import Path
 
+import bcrypt
 import httpx
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -39,15 +41,16 @@ PORT = 7700
 NODE_ROLE = "compute"
 KNOWN_NODE_IPS: list[str] = ["127.0.0.1"]
 BASEHUB_PORT = 7700
-CONFIG_PATH   = Path("/opt/unvara/config.json")
-AUTH_CONF     = Path("/opt/unvara/data/auth.conf")
-WG_DIR        = Path("/opt/unvara/data/wg")
-WG_PUB_KEY    = WG_DIR / "public.key"
-WG_CONF       = Path("/etc/wireguard/wg0.conf")
-WG_PORT       = 51820
+CONFIG_PATH     = Path("/opt/unvara/config.json")
+SESSION_CONF    = Path("/opt/unvara/data/auth.conf")
+WG_DIR          = Path("/opt/unvara/data/wg")
+WG_PUB_KEY      = WG_DIR / "public.key"
+WG_CONF         = Path("/etc/wireguard/wg0.conf")
+WG_PORT         = 51820
+_SESSION_COOKIE = "unvara_session"
+_SESSION_MAX_AGE = 86400 * 7  # 7 days
 _config_cache: dict = {}
 _config_mtime: float = 0.0
-_auth_token:   str  = ""
 
 _templates_path = Path(__file__).parent / "templates"
 _static_path = Path(__file__).parent / "static"
@@ -72,36 +75,54 @@ templates.env.globals["version"] = _load_version()
 
 # ── auth ───────────────────────────────────────────────────────────────────────
 
-_UNPROTECTED = {"/login", "/static"}
-
-
-def _load_token() -> str:
-    """Read BASEHUB_TOKEN from auth.conf. Returns empty string if unavailable."""
-    if not AUTH_CONF.exists():
-        return ""
-    for line in AUTH_CONF.read_text().splitlines():
+def _load_session_secret() -> str:
+    """Read SESSION_SECRET from auth.conf. Falls back to a dev-only insecure value."""
+    if not SESSION_CONF.exists():
+        return "dev-insecure-placeholder"
+    for line in SESSION_CONF.read_text().splitlines():
         line = line.strip()
-        if line.startswith("BASEHUB_TOKEN="):
-            return line[len("BASEHUB_TOKEN="):]
-    return ""
+        if line.startswith("SESSION_SECRET="):
+            return line[len("SESSION_SECRET="):]
+    return "dev-insecure-placeholder"
 
 
-def _check_auth(request: Request) -> bool:
-    token = _auth_token
+def _get_signer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(_load_session_secret(), salt="unvara-session")
+
+
+def _get_session(request: Request) -> dict | None:
+    """Decode and validate the signed session cookie. Returns payload or None."""
+    token = request.cookies.get(_SESSION_COOKIE, "")
     if not token:
-        return True  # auth.conf not present (dev mode) — allow all
-    cookie = request.cookies.get("unvara_token", "")
-    header = request.headers.get("X-Unvara-Token", "")
-    return cookie == token or header == token
+        return None
+    try:
+        return _get_signer().loads(token, max_age=_SESSION_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return None
+
+
+def _set_session_cookie(response, username: str, role: str) -> None:
+    token = _get_signer().dumps({"u": username, "r": role})
+    response.set_cookie(
+        key=_SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=_SESSION_MAX_AGE,
+    )
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
+    _OPEN_PATHS = frozenset({"/login", "/health"})
+
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if path == "/login" or path.startswith("/static"):
+        if path in self._OPEN_PATHS or path.startswith("/static") or path.startswith("/api/wg/"):
             return await call_next(request)
-        if not _check_auth(request):
+        session = _get_session(request)
+        if session is None:
             return RedirectResponse(url="/login", status_code=302)
+        request.state.session_user = session
         return await call_next(request)
 
 
@@ -110,12 +131,6 @@ app.add_middleware(AuthMiddleware)
 
 @app.on_event("startup")
 async def startup() -> None:
-    global _auth_token
-    _auth_token = _load_token()
-    if _auth_token:
-        logger.info("Token auth enabled")
-    else:
-        logger.warning("auth.conf not found — token auth disabled")
     try:
         database.init_db()
     except Exception as exc:
@@ -814,34 +829,85 @@ async def wg_peers() -> list[dict]:
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request) -> HTMLResponse:
-    if _check_auth(request):
+    if _get_session(request) is not None:
         return RedirectResponse(url="/", status_code=302)
-    return templates.TemplateResponse(request=request, name="login.html", context={})
-
-
-@app.post("/login", response_class=HTMLResponse)
-async def login_post(request: Request, token: str = Form(...)) -> HTMLResponse:
-    if token.strip() == _auth_token:
-        response = RedirectResponse(url="/", status_code=303)
-        response.set_cookie(
-            key="unvara_token",
-            value=token.strip(),
-            httponly=True,
-            samesite="lax",
-        )
-        return response
+    try:
+        first_run = database.count_users() == 0
+    except Exception:
+        first_run = False
     return templates.TemplateResponse(
         request=request,
         name="login.html",
-        context={"error": "Invalid token."},
-        status_code=401,
+        context={"first_run": first_run},
     )
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def login_post(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    confirm_password: str = Form(default=""),
+) -> HTMLResponse:
+    def _render_login(error: str, first_run: bool, status_code: int = 400) -> HTMLResponse:
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"first_run": first_run, "error": error},
+            status_code=status_code,
+        )
+
+    try:
+        no_users = database.count_users() == 0
+    except Exception as exc:
+        logger.error(f"login_post: DB unavailable: {exc}")
+        return _render_login("Database unavailable. Try again shortly.", False, 503)
+
+    if no_users:
+        # First-run: create the admin account
+        if len(username) < 3 or len(username) > 32:
+            return _render_login("Username must be 3–32 characters.", True)
+        if len(password) < 8:
+            return _render_login("Password must be at least 8 characters.", True)
+        if password != confirm_password:
+            return _render_login("Passwords do not match.", True)
+        password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+        try:
+            database.create_user(username, password_hash, "admin")
+            database.update_last_login(username)
+        except Exception as exc:
+            logger.error(f"login_post: failed to create admin user: {exc}")
+            return _render_login("Failed to create account. Check the database.", True, 500)
+        logger.info(f"login_post: admin account created for {username!r}")
+        response = RedirectResponse(url="/", status_code=303)
+        _set_session_cookie(response, username, "admin")
+        return response
+
+    # Normal login
+    user: dict | None = None
+    try:
+        user = database.get_user_by_username(username)
+    except Exception as exc:
+        logger.error(f"login_post: DB error fetching user: {exc}")
+
+    if user is None or not bcrypt.checkpw(password.encode(), user["password_hash"].encode()):
+        return _render_login("Invalid username or password.", False, 401)
+
+    try:
+        database.update_last_login(username)
+    except Exception:
+        pass
+
+    logger.info(f"login_post: user {username!r} authenticated")
+    response = RedirectResponse(url="/", status_code=303)
+    _set_session_cookie(response, username, user["role"])
+    return response
 
 
 @app.post("/logout")
 async def logout() -> RedirectResponse:
     response = RedirectResponse(url="/login", status_code=303)
-    response.delete_cookie("unvara_token")
+    response.delete_cookie(_SESSION_COOKIE)
     return response
 
 

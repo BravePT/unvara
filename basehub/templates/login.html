@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Unvara — Login</title>
+  <title>Unvara — {% if first_run %}Create Admin{% else %}Sign in{% endif %}</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -16,8 +16,13 @@
 
     <div class="setup-card" style="max-width:420px">
 
+      {% if first_run %}
+      <h1 class="setup-title">Create Admin Account</h1>
+      <p class="setup-lead">No users exist yet. Set up your admin account to continue.</p>
+      {% else %}
       <h1 class="setup-title">Sign in</h1>
-      <p class="setup-lead">Enter your access token to continue.</p>
+      <p class="setup-lead">Sign in to continue to Unvara.</p>
+      {% endif %}
 
       {% if error %}
       <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
@@ -25,26 +30,44 @@
 
       <form method="post" action="/login">
         <div class="form-row">
-          <label class="form-label" for="token">Access Token</label>
+          <label class="form-label" for="username">Username</label>
           <input class="form-input"
-                 id="token"
-                 name="token"
-                 type="password"
-                 placeholder="••••••••••••••••••••••••••••••••"
-                 autocomplete="current-password"
+                 id="username"
+                 name="username"
+                 type="text"
+                 autocomplete="username"
                  autofocus
                  required>
         </div>
 
+        <div class="form-row" style="margin-top:12px">
+          <label class="form-label" for="password">Password</label>
+          <input class="form-input"
+                 id="password"
+                 name="password"
+                 type="password"
+                 autocomplete="{% if first_run %}new-password{% else %}current-password{% endif %}"
+                 required>
+        </div>
+
+        {% if first_run %}
+        <div class="form-row" style="margin-top:12px">
+          <label class="form-label" for="confirm_password">Confirm Password</label>
+          <input class="form-input"
+                 id="confirm_password"
+                 name="confirm_password"
+                 type="password"
+                 autocomplete="new-password"
+                 required>
+        </div>
+        {% endif %}
+
         <div class="form-actions" style="margin-top:20px">
-          <button class="btn-primary" type="submit">Sign in →</button>
+          <button class="btn-primary" type="submit">
+            {% if first_run %}Create account →{% else %}Sign in →{% endif %}
+          </button>
         </div>
       </form>
-
-      <p style="margin-top:20px; color:#484f58; font-size:11px">
-        Token is printed at the end of <code style="color:#8b949e">install.sh</code>
-        and stored at <code style="color:#8b949e">/opt/unvara/data/auth.conf</code>.
-      </p>
 
     </div>
   </div>

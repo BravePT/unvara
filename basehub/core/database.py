@@ -89,6 +89,16 @@ def init_db() -> None:
                     finished_at  TIMESTAMPTZ
                 )
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id            SERIAL PRIMARY KEY,
+                    username      TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    role          TEXT NOT NULL DEFAULT 'admin',
+                    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    last_login    TIMESTAMPTZ
+                )
+            """)
         conn.commit()
     logger.info("Database tables initialised")
 
@@ -256,6 +266,54 @@ def get_latest_job_for_node(node_name: str) -> str | None:
             """, (node_name,))
             row = cur.fetchone()
             return str(row[0]) if row else None
+
+
+# ── users ─────────────────────────────────────────────────────────────────────
+
+def create_user(username: str, password_hash: str, role: str) -> int:
+    """Insert a new user. Returns the new user's id."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO users (username, password_hash, role)
+                VALUES (%s, %s, %s)
+                RETURNING id
+            """, (username, password_hash, role))
+            user_id: int = cur.fetchone()[0]
+        conn.commit()
+    logger.info(f"User created: {username!r} role={role!r}")
+    return user_id
+
+
+def get_user_by_username(username: str) -> dict | None:
+    """Return a user record by username, or None if not found."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT id, username, password_hash, role, created_at, last_login
+                FROM users WHERE username = %s
+            """, (username,))
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+
+def count_users() -> int:
+    """Return the total number of registered users."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM users")
+            return cur.fetchone()[0]
+
+
+def update_last_login(username: str) -> None:
+    """Set last_login = now() for the given user."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET last_login = now() WHERE username = %s",
+                (username,),
+            )
+        conn.commit()
 
 
 # ── jobs ───────────────────────────────────────────────────────────────────────

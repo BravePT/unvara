@@ -20,20 +20,19 @@ REPO_BASEHUB="${SCRIPT_DIR}/../basehub"
 PYTHON_BIN="python3.10"
 REQUIRED_MAJOR=3
 REQUIRED_MINOR=10
-UNVARA_VERSION="0.3.0"
+UNVARA_VERSION="0.4.0"
 BASEHUB_USER="unvara"
 BASEHUB_INSTALL_DIR="/opt/unvara"
 VENV_DIR="${BASEHUB_INSTALL_DIR}/venv"
 VENV_PYTHON="${VENV_DIR}/bin/python"
 VENV_PIP="${VENV_DIR}/bin/pip"
-# NODE_NAME, BASEHUB_SERVICE, SERVICE_FILE, IS_FIRST_NODE, BASEHUB1_IP, and
-# BASEHUB_TOKEN are all set at runtime. Intentionally not initialised here.
+# NODE_NAME, BASEHUB_SERVICE, SERVICE_FILE, IS_FIRST_NODE, and BASEHUB1_IP
+# are all set at runtime. Intentionally not initialised here.
 NODE_NAME=""
 BASEHUB_SERVICE=""
 SERVICE_FILE=""
 IS_FIRST_NODE=""
 BASEHUB1_IP=""
-BASEHUB_TOKEN=""
 
 # ── output helpers ─────────────────────────────────────────────────────────────
 
@@ -235,8 +234,8 @@ setup_venv() {
 
     step "Installing Python dependencies..."
     "$VENV_PIP" install --quiet --upgrade pip
-    "$VENV_PIP" install --quiet psutil fastapi uvicorn python-multipart jinja2 psycopg2-binary httpx
-    ok "psutil, fastapi, uvicorn, python-multipart, jinja2, psycopg2-binary, httpx installed into venv"
+    "$VENV_PIP" install --quiet bcrypt itsdangerous psutil fastapi uvicorn python-multipart jinja2 psycopg2-binary httpx
+    ok "bcrypt, itsdangerous, psutil, fastapi, uvicorn, python-multipart, jinja2, psycopg2-binary, httpx installed into venv"
 
 }
 
@@ -294,19 +293,19 @@ EOF
     ok "db.conf written"
 }
 
-# ── auth token ─────────────────────────────────────────────────────────────────
+# ── session secret ─────────────────────────────────────────────────────────────
 
-generate_auth_token() {
-    step "Generating access token..."
-    local token
-    token="$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)"
+generate_session_secret() {
+    step "Generating session secret..."
+    local secret
+    secret="$(head -c 48 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 48)"
+    mkdir -p "${BASEHUB_INSTALL_DIR}/data"
     cat > "${BASEHUB_INSTALL_DIR}/data/auth.conf" <<EOF
-BASEHUB_TOKEN=${token}
+SESSION_SECRET=${secret}
 EOF
     chmod 600 "${BASEHUB_INSTALL_DIR}/data/auth.conf"
     chown "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}/data/auth.conf"
-    BASEHUB_TOKEN="${token}"
-    ok "Access token generated"
+    ok "Session secret generated"
 }
 
 # ── copy files ─────────────────────────────────────────────────────────────────
@@ -522,8 +521,7 @@ print_success() {
     echo
     echo -e "  ${GREEN}${BOLD}Unvara [${NODE_NAME}] is ready${RESET}  ${DIM}→${RESET}  ${BOLD}http://${SERVER_IP}:7700${RESET}"
     echo
-    echo -e "  ${YELLOW}${BOLD}Your access token:${RESET}  ${BOLD}${BASEHUB_TOKEN}${RESET}"
-    echo -e "  ${YELLOW}Save this — you will need it to access the UI${RESET}"
+    echo -e "  ${CYAN}Visit the URL above to create your admin account.${RESET}"
     echo
     echo -e "  ${DIM}Service status :  systemctl status ${BASEHUB_SERVICE}${RESET}"
     echo -e "  ${DIM}Logs           :  journalctl -u ${BASEHUB_SERVICE} -f${RESET}"
@@ -559,7 +557,7 @@ main() {
     setup_postgres
 
     section "Keys"
-    generate_auth_token
+    generate_session_secret
 
     section "Files"
     copy_files
