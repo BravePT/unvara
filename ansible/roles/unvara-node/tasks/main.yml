@@ -5,5 +5,6 @@
 - import_tasks: python_setup.yml
 - import_tasks: postgres_setup.yml
 - import_tasks: wireguard_setup.yml
+- import_tasks: ssh_to_vpn.yml
 - import_tasks: basehub_install.yml
 - import_tasks: verify.yml

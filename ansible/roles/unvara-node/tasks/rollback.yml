@@ -22,6 +22,18 @@
     line: 'PermitRootLogin yes'
     state: present
 
+- name: Restore SSH listener to all interfaces
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?ListenAddress'
+    line: 'ListenAddress 0.0.0.0'
+    state: present
+
+- name: Disable UFW
+  community.general.ufw:
+    state: disabled
+  ignore_errors: true
+
 - name: Restart sshd
   ansible.builtin.service:
     name: sshd

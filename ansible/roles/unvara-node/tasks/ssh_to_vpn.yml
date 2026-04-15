@@ -1,0 +1,40 @@
+---
+# Move SSH listener inside the WireGuard VPN on worker nodes.
+# After this task runs, SSH is only reachable via the WireGuard interface.
+# Requires extra-var: wg_ip (e.g. 10.99.0.2)
+
+- name: Restrict SSH to WireGuard interface only
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?ListenAddress'
+    line: 'ListenAddress {{ wg_ip }}'
+    state: present
+  notify: Restart sshd
+
+- name: Allow SSH from WireGuard subnet in UFW
+  community.general.ufw:
+    rule: allow
+    src: '10.99.0.0/24'
+    port: '22'
+    proto: tcp
+
+- name: Enable UFW
+  community.general.ufw:
+    state: enabled
+    policy: deny
+
+- name: Allow WireGuard port publicly
+  community.general.ufw:
+    rule: allow
+    port: '51820'
+    proto: udp
+
+- name: Allow BaseHub port from WireGuard only
+  community.general.ufw:
+    rule: allow
+    src: '10.99.0.0/24'
+    port: '7700'
+    proto: tcp
+
+- name: Flush handlers to restart sshd now
+  ansible.builtin.meta: flush_handlers
