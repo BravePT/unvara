@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from datetime import datetime
 import re
 import subprocess
 import tempfile
@@ -140,8 +141,25 @@ def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
             f"[{job.job_id}] basehub1_api = {basehub1_api} (from config.json node_ip)"
         )
 
+        if log_file:
+            try:
+                log_file.write(
+                    f"=== Unvara Onboarding Log ===\n"
+                    f"Job:    {job.job_id}\n"
+                    f"Node:   {job.node_name} ({job.node_ip})\n"
+                    f"Role:   {job.node_role}\n"
+                    f"WG IP:  {job.wg_ip}\n"
+                    f"Started: {datetime.utcnow().isoformat()}\n"
+                    f"BaseHub: {basehub1_api}\n"
+                    f"=============================\n\n"
+                )
+                log_file.flush()
+            except OSError as exc:
+                logger.warning(f"[{job.job_id}] Cannot write log header: {exc}")
+
         cmd = [
             "ansible-playbook",
+            "-v",
             str(PLAYBOOK_PATH),
             "-i", inv_path,
             "--extra-vars", json.dumps({

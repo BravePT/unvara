@@ -696,10 +696,11 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
         with WG_CONF.open("a") as fh:
             fh.write(peer_block)
         subprocess.run(
-            "sudo wg syncconf wg0 <(wg-quick strip wg0)",
+            "sudo wg syncconf wg0 <(sudo wg-quick strip wg0)",
             shell=True,
             executable="/bin/bash",
             check=True,
+            capture_output=True,
         )
 
     try:

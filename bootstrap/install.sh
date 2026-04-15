@@ -243,9 +243,9 @@ setup_venv() {
 # ── tools ──────────────────────────────────────────────────────────────────────
 
 install_tools() {
-    step "Installing Ansible..."
-    apt-get install -y ansible -qq
-    ok "Ansible installed — $(ansible --version | head -1)"
+    step "Installing Ansible and sshpass..."
+    apt-get install -y ansible sshpass -qq
+    ok "Ansible and sshpass installed — $(ansible --version | head -1)"
 }
 
 # ── postgresql ─────────────────────────────────────────────────────────────────
@@ -413,7 +413,7 @@ EOF
     chmod 750 /etc/wireguard
 
     # allow unvara to run wg syncconf without a password
-    echo "unvara ALL=(root) NOPASSWD: /usr/bin/wg" \
+    echo "unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/bash" \
         > /etc/sudoers.d/unvara-wg
     chmod 440 /etc/sudoers.d/unvara-wg
     ok "WireGuard sudoers rule written"
