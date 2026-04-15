@@ -84,8 +84,12 @@ update_remote() {
         "${BASEHUB_SRC}/__init__.py" \
         "root@${wg_ip}:${INSTALL_DIR}/"
 
+    # copy core python files only — no __pycache__
+    find "${BASEHUB_SRC}/core" -maxdepth 1 -name "*.py" | while read -r f; do
+        scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no "$f" "root@${wg_ip}:${INSTALL_DIR}/core/"
+    done
+
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
-        "${BASEHUB_SRC}/core/" \
         "${BASEHUB_SRC}/templates/" \
         "${BASEHUB_SRC}/static/" \
         "root@${wg_ip}:${INSTALL_DIR}/"

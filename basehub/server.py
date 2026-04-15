@@ -451,7 +451,9 @@ async def health() -> dict[str, str]:
 
 @app.get("/node", response_model=NodeInfo)
 async def node() -> NodeInfo:
-    return _collect_node_info()
+    info = _collect_node_info()
+    logger.info(f"[/node] version={info.version!r}")
+    return info
 
 
 @app.get("/cluster", response_model=ClusterInfo)
