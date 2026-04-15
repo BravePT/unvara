@@ -324,7 +324,7 @@ copy_files() {
 
     cp "${REPO_BASEHUB}/server.py"         "${BASEHUB_INSTALL_DIR}/server.py"
     cp "${REPO_BASEHUB}/__init__.py"       "${BASEHUB_INSTALL_DIR}/__init__.py"
-    cp "${REPO_BASEHUB}/VERSION"           "${BASEHUB_INSTALL_DIR}/VERSION"
+    cp "${REPO_DIR}/VERSION"               "${BASEHUB_INSTALL_DIR}/VERSION"
 
     find "${REPO_BASEHUB}/core" -name "*.py" | while read -r f; do
         cp "$f" "${BASEHUB_INSTALL_DIR}/core/$(basename "$f")"
