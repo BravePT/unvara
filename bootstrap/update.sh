@@ -9,8 +9,9 @@ set -euo pipefail
 # ⚠  Does NOT touch database, WireGuard, firewall, or users
 # ─────────────────────────────────────────────────────────────────────────────
 
-REPO_DIR="/root/unvara/highcloud"
+REPO_DIR="/root/unvara"
 BASEHUB_SRC="${REPO_DIR}/basehub"
+ANSIBLE_SRC="${REPO_DIR}/ansible"
 INSTALL_DIR="/opt/unvara"
 SSH_KEY="/root/.ssh/id_unvara"
 
@@ -46,7 +47,7 @@ update_local() {
     # templates/, static/, ansible/ — full directories
     cp -r "${BASEHUB_SRC}/templates/" "${INSTALL_DIR}/templates/"
     cp -r "${BASEHUB_SRC}/static/"    "${INSTALL_DIR}/static/"
-    cp -r "${REPO_DIR}/ansible/"      "${INSTALL_DIR}/ansible/"
+    cp -r "${ANSIBLE_SRC}/"           "${INSTALL_DIR}/ansible/"
 
     cp "${REPO_DIR}/VERSION" "${INSTALL_DIR}/VERSION"
 
@@ -91,8 +92,8 @@ update_remote() {
 
     # copy ansible and VERSION
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
-        "${REPO_DIR}/ansible/" \
-        "root@${wg_ip}:${INSTALL_DIR}/"
+        "${ANSIBLE_SRC}/" \
+        "root@${wg_ip}:${INSTALL_DIR}/ansible/"
 
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
         "${REPO_DIR}/VERSION" \
