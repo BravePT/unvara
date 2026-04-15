@@ -95,6 +95,33 @@ def init_db() -> None:
 
 # ── nodes ──────────────────────────────────────────────────────────────────────
 
+def register_local_node(name: str, ip: str, role: str, node_id: int,
+                        wg_ip: str, wg_public_key: str) -> None:
+    """Register the local BaseHub node using its known identity from config.json.
+
+    Uses an explicit node_id so assign_node_identity() cannot assign the same
+    id to an onboarded node. Advances the SERIAL sequence so all future
+    auto-assigned ids are higher than node_id.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO nodes (id, name, ip, role, status, wg_ip, wg_public_key)
+                VALUES (%s, %s, %s, %s, 'alive', %s, %s)
+                ON CONFLICT (name) DO UPDATE
+                  SET ip            = EXCLUDED.ip,
+                      role          = EXCLUDED.role,
+                      status        = 'alive',
+                      wg_ip         = EXCLUDED.wg_ip,
+                      wg_public_key = EXCLUDED.wg_public_key,
+                      last_seen     = now()
+            """, (node_id, name, ip, role, wg_ip, wg_public_key or ""))
+            # Advance the sequence so the next auto-assigned id starts above node_id
+            cur.execute("SELECT setval('nodes_id_seq', (SELECT MAX(id) FROM nodes))")
+        conn.commit()
+    logger.info(f"Local node registered in DB: {name} id={node_id} wg_ip={wg_ip}")
+
+
 def register_node(name: str, ip: str, role: str) -> None:
     """Upsert a node record."""
     with _connect() as conn:

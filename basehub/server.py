@@ -120,6 +120,18 @@ async def startup() -> None:
         database.init_db()
     except Exception as exc:
         logger.warning(f"Database init skipped: {exc}")
+    try:
+        cfg = _load_config()
+        database.register_local_node(
+            name=cfg["node_name"],
+            ip=cfg["node_ip"],
+            role=cfg.get("role", "compute"),
+            node_id=cfg["node_id"],
+            wg_ip=cfg.get("wg_ip", ""),
+            wg_public_key=cfg.get("wg_public_key", ""),
+        )
+    except Exception as exc:
+        logger.warning(f"Local node registration skipped: {exc}")
 
 
 # ── response models ────────────────────────────────────────────────────────────
@@ -695,13 +707,16 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
     def _apply() -> None:
         with WG_CONF.open("a") as fh:
             fh.write(peer_block)
-        subprocess.run(
-            "sudo wg syncconf wg0 <(sudo wg-quick strip wg0)",
-            shell=True,
-            executable="/bin/bash",
-            check=True,
-            capture_output=True,
-        )
+        subprocess.run([
+            "sudo", "/usr/bin/wg", "set", "wg0",
+            "peer", body.wg_public_key,
+            "allowed-ips", f"{body.wg_ip}/32",
+            "endpoint", f"{body.node_ip}:{WG_PORT}",
+            "persistent-keepalive", "25",
+        ], check=True, capture_output=True)
+        subprocess.run([
+            "sudo", "/usr/bin/wg-quick", "save", "wg0",
+        ], check=True, capture_output=True)
 
     try:
         await asyncio.to_thread(_apply)

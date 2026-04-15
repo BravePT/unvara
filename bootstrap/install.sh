@@ -413,7 +413,7 @@ EOF
     chmod 750 /etc/wireguard
 
     # allow unvara to run wg syncconf without a password
-    echo "unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/bash" \
+    echo "unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick" \
         > /etc/sudoers.d/unvara-wg
     chmod 440 /etc/sudoers.d/unvara-wg
     ok "WireGuard sudoers rule written"
