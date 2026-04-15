@@ -8,14 +8,9 @@
     <h1 class="page-title">Dashboard</h1>
     <p class="page-subtitle">All cluster nodes</p>
   </div>
-  <div style="display:flex; align-items:center; gap:12px;">
-    {% if request.state.session_user %}
-    <span style="font-size:13px; color:#8b949e;">{{ request.state.session_user.u }}</span>
-    {% endif %}
-    <form method="post" action="/logout" style="margin:0;">
-      <button class="btn-cancel" type="submit" style="font-size:12px; padding:6px 12px;">Sign out</button>
-    </form>
-  </div>
+  {% if request.state.session_user %}
+  <span style="font-size:13px; color:#8b949e;">{{ request.state.session_user.u }}</span>
+  {% endif %}
 </div>
 
 <div id="dashboard-content"

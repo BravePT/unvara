@@ -49,7 +49,12 @@ update_local() {
     cp -r "${BASEHUB_SRC}/static/"    "${INSTALL_DIR}/static/"
     cp -r "${ANSIBLE_SRC}/"           "${INSTALL_DIR}/ansible/"
 
-    cp "${REPO_DIR}/VERSION" "${INSTALL_DIR}/VERSION"
+    cp "${REPO_DIR}/VERSION"          "${INSTALL_DIR}/VERSION"
+    cp "${REPO_DIR}/requirements.txt" "${INSTALL_DIR}/requirements.txt"
+
+    step "Installing/upgrading Python dependencies..."
+    "${INSTALL_DIR}/venv/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
+    ok "Dependencies up to date"
 
     step "Restarting BaseHub service..."
     NODE_NAME=$(python3 -c "
@@ -94,17 +99,19 @@ update_remote() {
         "${BASEHUB_SRC}/static/" \
         "root@${wg_ip}:${INSTALL_DIR}/"
 
-    # copy ansible and VERSION
+    # copy ansible, VERSION, and requirements.txt
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
         "${ANSIBLE_SRC}/" \
         "root@${wg_ip}:${INSTALL_DIR}/ansible/"
 
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
         "${REPO_DIR}/VERSION" \
-        "root@${wg_ip}:${INSTALL_DIR}/VERSION"
+        "${REPO_DIR}/requirements.txt" \
+        "root@${wg_ip}:${INSTALL_DIR}/"
 
     ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" \
-        "systemctl restart unvara-${name} && sleep 3 && curl -s http://localhost:7700/health"
+        "${INSTALL_DIR}/venv/bin/pip install --quiet -r ${INSTALL_DIR}/requirements.txt && \
+         systemctl restart unvara-${name} && sleep 3 && curl -s http://localhost:7700/health"
 
     ok "${name} updated successfully"
 }

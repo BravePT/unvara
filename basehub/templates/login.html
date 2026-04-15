@@ -42,23 +42,41 @@
 
         <div class="form-row" style="margin-top:12px">
           <label class="form-label" for="password">Password</label>
-          <input class="form-input"
-                 id="password"
-                 name="password"
-                 type="password"
-                 autocomplete="{% if first_run %}new-password{% else %}current-password{% endif %}"
-                 required>
+          <div style="position:relative;">
+            <input class="form-input"
+                   id="password"
+                   name="password"
+                   type="password"
+                   autocomplete="{% if first_run %}new-password{% else %}current-password{% endif %}"
+                   {% if first_run %}style="padding-right:52px;"{% endif %}
+                   required>
+            {% if first_run %}
+            <button type="button"
+                    onclick="togglePw('password', this)"
+                    style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
+                           background:none; border:none; color:#8b949e; font-size:11px;
+                           cursor:pointer; padding:2px 4px; font-family:inherit;">Show</button>
+            {% endif %}
+          </div>
         </div>
 
         {% if first_run %}
         <div class="form-row" style="margin-top:12px">
           <label class="form-label" for="confirm_password">Confirm Password</label>
-          <input class="form-input"
-                 id="confirm_password"
-                 name="confirm_password"
-                 type="password"
-                 autocomplete="new-password"
-                 required>
+          <div style="position:relative;">
+            <input class="form-input"
+                   id="confirm_password"
+                   name="confirm_password"
+                   type="password"
+                   autocomplete="new-password"
+                   style="padding-right:52px;"
+                   required>
+            <button type="button"
+                    onclick="togglePw('confirm_password', this)"
+                    style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
+                           background:none; border:none; color:#8b949e; font-size:11px;
+                           cursor:pointer; padding:2px 4px; font-family:inherit;">Show</button>
+          </div>
         </div>
         {% endif %}
 
@@ -71,5 +89,15 @@
 
     </div>
   </div>
+  {% if first_run %}
+  <script>
+    function togglePw(fieldId, btn) {
+      var input = document.getElementById(fieldId);
+      var showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      btn.textContent = showing ? 'Show' : 'Hide';
+    }
+  </script>
+  {% endif %}
 </body>
 </html>

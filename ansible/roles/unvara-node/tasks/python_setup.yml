@@ -16,6 +16,14 @@
     group: unvara
     mode: '0755'
 
+- name: Copy requirements.txt to node
+  ansible.builtin.copy:
+    src: "{{ basehub_src }}/requirements.txt"
+    dest: /opt/unvara/requirements.txt
+    owner: unvara
+    group: unvara
+    mode: '0644'
+
 - name: Create virtualenv at /opt/unvara/venv
   ansible.builtin.command:
     cmd: python3.10 -m venv /opt/unvara/venv
@@ -27,15 +35,7 @@
     virtualenv: /opt/unvara/venv
     state: latest
 
-- name: Install Python dependencies into venv
+- name: Install Python dependencies from requirements.txt
   ansible.builtin.pip:
-    name:
-      - psutil
-      - fastapi
-      - uvicorn
-      - python-multipart
-      - jinja2
-      - psycopg2-binary
-      - httpx
+    requirements: /opt/unvara/requirements.txt
     virtualenv: /opt/unvara/venv
-    state: present

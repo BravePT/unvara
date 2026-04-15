@@ -232,10 +232,10 @@ setup_venv() {
     "$PYTHON_BIN" -m venv "$VENV_DIR"
     ok "Virtualenv created"
 
-    step "Installing Python dependencies..."
+    step "Installing Python dependencies from requirements.txt..."
     "$VENV_PIP" install --quiet --upgrade pip
-    "$VENV_PIP" install --quiet bcrypt itsdangerous psutil fastapi uvicorn python-multipart jinja2 psycopg2-binary httpx
-    ok "bcrypt, itsdangerous, psutil, fastapi, uvicorn, python-multipart, jinja2, psycopg2-binary, httpx installed into venv"
+    "$VENV_PIP" install --quiet -r "${REPO_DIR}/requirements.txt"
+    ok "Dependencies installed from requirements.txt"
 
 }
 
@@ -324,6 +324,7 @@ copy_files() {
     cp "${REPO_BASEHUB}/server.py"         "${BASEHUB_INSTALL_DIR}/server.py"
     cp "${REPO_BASEHUB}/__init__.py"       "${BASEHUB_INSTALL_DIR}/__init__.py"
     cp "${REPO_DIR}/VERSION"               "${BASEHUB_INSTALL_DIR}/VERSION"
+    cp "${REPO_DIR}/requirements.txt"      "${BASEHUB_INSTALL_DIR}/requirements.txt"
 
     find "${REPO_BASEHUB}/core" -name "*.py" | while read -r f; do
         cp "$f" "${BASEHUB_INSTALL_DIR}/core/$(basename "$f")"
@@ -348,8 +349,9 @@ copy_files() {
     chown -R "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}"
     ok "All files copied"
 
-    test -f "${BASEHUB_INSTALL_DIR}/server.py"          || die "server.py missing after copy"
+    test -f "${BASEHUB_INSTALL_DIR}/server.py"           || die "server.py missing after copy"
     test -f "${BASEHUB_INSTALL_DIR}/core/onboarding.py" || die "onboarding.py missing after copy"
+    test -f "${BASEHUB_INSTALL_DIR}/requirements.txt"   || die "requirements.txt missing after copy"
     ok "Key files verified"
 }
 
