@@ -423,6 +423,35 @@ EOF
     ok "WireGuard interface wg0 up at ${WG_IP}"
 }
 
+# ── firewall ───────────────────────────────────────────────────────────────────
+
+setup_firewall() {
+    step "Configuring firewall..."
+
+    apt-get install -y ufw -qq
+
+    # reset to clean state
+    ufw --force reset
+
+    # default policies
+    ufw default deny incoming
+    ufw default allow outgoing
+
+    # allow WireGuard from anywhere (needed for mesh)
+    ufw allow 51820/udp
+
+    # allow BaseHub UI from anywhere
+    ufw allow 7700/tcp
+
+    # allow SSH from anywhere (owner manages their own access)
+    ufw allow 22/tcp
+
+    # enable
+    ufw --force enable
+
+    ok "Firewall configured — ports 22, 7700, 51820 open"
+}
+
 # ── systemd service ────────────────────────────────────────────────────────────
 
 stop_existing_services() {
@@ -541,6 +570,9 @@ main() {
     set_hostname
     write_service_file
     enable_service
+
+    section "Firewall"
+    setup_firewall
 
     section "WireGuard"
     setup_wireguard

@@ -214,6 +214,15 @@ def _save_config(updates: dict) -> None:
     tmp.rename(CONFIG_PATH)
 
 
+def _remove_from_config(node_name: str) -> None:
+    """Remove a node from config.json known_nodes by name."""
+    config = _load_config()
+    config["known_nodes"] = [
+        n for n in config.get("known_nodes", []) if n.get("name") != node_name
+    ]
+    _save_config(config)
+
+
 def _primary_ip() -> str:
     for addrs in psutil.net_if_addrs().values():
         for addr in addrs:
@@ -269,6 +278,21 @@ async def _collect_cluster() -> ClusterInfo:
         node_records = [{"ip": ip} for ip in KNOWN_NODE_IPS]
     logger.info(f"check_nodes called with: {[n['ip'] for n in node_records]!r}")
     results = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
+
+    # Persist heartbeat results to DB
+    ip_to_name = {n["ip"]: n.get("name", "") for n in node_records if n.get("name")}
+    for ip, status in results.items():
+        name = ip_to_name.get(ip)
+        if not name:
+            continue
+        try:
+            if status == "alive":
+                database.update_last_seen(name)
+            else:
+                database.mark_unreachable(name)
+        except Exception:
+            pass
+
     nodes = [NodeStatus(ip=ip, status=status) for ip, status in results.items()]
     return ClusterInfo(nodes=sorted(nodes, key=lambda n: n.ip))
 
@@ -390,13 +414,23 @@ async def setup_page(request: Request):
 @app.post("/setup/ssh-key", response_class=HTMLResponse)
 async def setup_ssh_key(key: str = Form(...)) -> HTMLResponse:
     k = key.strip()
+    if not k:
+        return HTMLResponse(
+            '<p class="msg-err">Please paste your SSH public key.</p>',
+            status_code=422,
+        )
     if not _SSH_KEY_PATTERN.match(k):
         return HTMLResponse(
-            '<p class="msg-err">That doesn\'t look like a valid SSH public key.</p>',
+            '<p class="msg-err">Invalid key format. '
+            'Key must start with ssh-ed25519, ssh-rsa, or ecdsa-. '
+            'Make sure you copied the PUBLIC key (.pub file).</p>',
             status_code=422,
         )
     _save_config({"ssh_public_key": k})
-    return HTMLResponse('<p class="msg-ok">SSH key saved.</p><script>window.location = "/"</script>')
+    return HTMLResponse(
+        '<p class="msg-ok">✓ SSH key saved successfully.</p>'
+        '<script>setTimeout(() => window.location = \'/\', 1500)</script>'
+    )
 
 
 @app.get("/dashboard/fragment", response_class=HTMLResponse)
@@ -583,10 +617,29 @@ async def node_delete(node_name: str) -> HTMLResponse:
 
     if node.get("status") == "alive":
         return HTMLResponse(
-            '<p class="msg-err">Cannot remove a running node. '
-            'Node must be unreachable before it can be deleted.</p>',
-            status_code=409,
+            '<p class="msg-err">Cannot remove an alive node.</p>',
+            status_code=400,
         )
+
+    # Remove WireGuard peer if a public key is registered
+    wg_public_key = node.get("wg_public_key", "") or ""
+    if wg_public_key.strip():
+        try:
+            await asyncio.to_thread(
+                subprocess.run,
+                ["sudo", "/usr/bin/wg", "set", "wg0", "peer", wg_public_key.strip(), "remove"],
+                check=False,
+                capture_output=True,
+            )
+            await asyncio.to_thread(
+                subprocess.run,
+                ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
+                check=False,
+                capture_output=True,
+            )
+            logger.info(f"node_delete: WireGuard peer removed for {node_name}")
+        except Exception as exc:
+            logger.warning(f"node_delete: WireGuard peer removal failed for {node_name}: {exc}")
 
     # Remove from database
     try:
@@ -595,14 +648,8 @@ async def node_delete(node_name: str) -> HTMLResponse:
         logger.warning(f"node_delete: DB delete failed for {node_name}: {exc}")
 
     # Remove from config.json known_nodes
-    def _remove_from_config() -> None:
-        config = _load_config()
-        known = [n for n in config.get("known_nodes", []) if n.get("name") != node_name]
-        config["known_nodes"] = known
-        _save_config(config)
-
     try:
-        _remove_from_config()
+        _remove_from_config(node_name)
     except Exception as exc:
         logger.warning(f"node_delete: config.json update failed for {node_name}: {exc}")
 
@@ -649,11 +696,15 @@ async def nodes_add(
     if role not in ("compute", "database", "backup"):
         return HTMLResponse(f'<p class="msg-err">Unknown role: {role}</p>')
     try:
-        existing = database.get_nodes()
-        if any(n["name"] == node_name for n in existing):
-            return HTMLResponse(
-                f'<p class="msg-err">Node name "{node_name}" is already in use. Choose a different name.</p>'
-            )
+        existing = [n for n in database.get_nodes() if n["name"] == node_name]
+        if existing:
+            if existing[0].get("status") == "alive":
+                return HTMLResponse(
+                    f'<p class="msg-err">Node "{node_name}" is alive. Cannot re-onboard a running node.</p>'
+                )
+            # Failed or unreachable — clear old record and allow re-onboard
+            database.delete_node(node_name)
+            _remove_from_config(node_name)
     except Exception:
         config = _load_config()
         known = config.get("known_nodes", [])

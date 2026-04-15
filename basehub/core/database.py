@@ -199,13 +199,36 @@ def get_wg_peers() -> list[dict]:
 
 
 def delete_node(name: str) -> bool:
-    """Delete a node record by name. Returns True if a row was deleted."""
+    """Delete a node record and its onboarding jobs by name. Returns True if a row was deleted."""
     with _connect() as conn:
         with conn.cursor() as cur:
+            cur.execute("DELETE FROM onboarding_jobs WHERE node_name = %s", (name,))
             cur.execute("DELETE FROM nodes WHERE name = %s", (name,))
             deleted = cur.rowcount > 0
         conn.commit()
     return deleted
+
+
+def update_last_seen(name: str) -> None:
+    """Set last_seen = now() and status = 'alive' for a node."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE nodes SET last_seen = now(), status = 'alive' WHERE name = %s",
+                (name,),
+            )
+        conn.commit()
+
+
+def mark_unreachable(name: str) -> None:
+    """Set status = 'unreachable' for a node."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE nodes SET status = 'unreachable' WHERE name = %s",
+                (name,),
+            )
+        conn.commit()
 
 
 def get_node_by_name(name: str) -> dict | None:
@@ -213,7 +236,8 @@ def get_node_by_name(name: str) -> dict | None:
     with _connect() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, name, ip, role, status, registered_at, last_seen
+                SELECT id, name, ip, role, status, registered_at, last_seen,
+                       wg_ip, wg_public_key
                 FROM nodes WHERE name = %s
             """, (name,))
             row = cur.fetchone()

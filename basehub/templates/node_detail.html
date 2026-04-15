@@ -14,14 +14,8 @@
 </div>
 
 {% if not reachable %}
-<div class="warning-banner" style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
-  <span>⚠ Node unreachable — showing last known data</span>
-  <button class="btn-danger"
-          hx-delete="/nodes/{{ node.name }}"
-          hx-confirm="Remove {{ node.name }} from cluster? This cannot be undone."
-          hx-target="body">
-    Remove Node
-  </button>
+<div class="warning-banner">
+  ⚠ Node unreachable — showing last known data
 </div>
 {% endif %}
 
@@ -120,5 +114,21 @@
     </table>
   </div>
 </div>
+
+{% if node.status != 'alive' %}
+<div class="remove-node-section">
+  <p class="remove-warning">
+    ⚠ This node is unreachable.
+    You can remove it from the cluster.
+  </p>
+  <button
+    hx-delete="/nodes/{{ node.name }}"
+    hx-confirm="Remove {{ node.name }} from cluster? This will remove it from the dashboard and WireGuard mesh. Cannot be undone."
+    hx-target="body"
+    class="btn-danger">
+    Remove Node
+  </button>
+</div>
+{% endif %}
 
 {% endblock %}

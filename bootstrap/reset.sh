@@ -119,7 +119,14 @@ step "Removing /opt/unvara/..."
 rm -rf /opt/unvara/
 ok "/opt/unvara/ removed"
 
-# ── 7. remove WireGuard ────────────────────────────────────────────────────────
+# ── 7. reset firewall ─────────────────────────────────────────────────────────
+
+step "Resetting firewall..."
+ufw --force reset
+ufw --force disable
+ok "Firewall reset"
+
+# ── 8. remove WireGuard ────────────────────────────────────────────────────────
 
 step "Removing WireGuard..."
 systemctl stop wg-quick@wg0 2>/dev/null || true

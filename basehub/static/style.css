@@ -735,3 +735,22 @@ body {
 .setup-textarea:focus   { border-color: #58a6ff; }
 .setup-textarea.invalid { border-color: #f85149; }
 .setup-textarea.valid   { border-color: #3fb950; }
+
+/* ── remove node section ─────────────────────────────── */
+
+.remove-node-section {
+  margin-top: 40px;
+  padding: 20px 24px;
+  background: rgba(248, 81, 73, 0.05);
+  border: 1px solid rgba(248, 81, 73, 0.2);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.remove-warning {
+  color: #d29922;
+  font-size: 13px;
+  flex: 1;
+}
