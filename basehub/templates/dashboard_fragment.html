@@ -49,6 +49,16 @@
 
         <div class="node-card-uptime">↑ {{ node.uptime }}</div>
 
+        {% if node.version and node.version != "unknown" %}
+        <div class="node-version-row">
+          {% if node.version == current_version %}
+            <span class="node-version">v{{ node.version }}</span>
+          {% else %}
+            <span class="node-version outdated">v{{ node.version }} <span class="update-badge">⚠ Update available</span></span>
+          {% endif %}
+        </div>
+        {% endif %}
+
       </div>
       {% else %}
       <div class="node-card-metrics node-card-unreachable-msg">

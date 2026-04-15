@@ -349,6 +349,7 @@ async def _collect_all_nodes() -> list[dict]:
                 "ram":         info.ram.model_dump(),
                 "disk":        info.disk.model_dump(),
                 "uptime":      info.uptime,
+                "version":     info.version,
             }
         try:
             fetch_ip = record.get("wg_ip") or record["ip"]
@@ -367,6 +368,7 @@ async def _collect_all_nodes() -> list[dict]:
                         "ram":         data.get("ram"),
                         "disk":        data.get("disk"),
                         "uptime":      data.get("uptime"),
+                        "version":     data.get("version", "unknown"),
                     }
         except Exception:
             pass
@@ -381,6 +383,7 @@ async def _collect_all_nodes() -> list[dict]:
             "ram":         None,
             "disk":        None,
             "uptime":      None,
+            "version":     "unknown",
         }
 
     return list(await asyncio.gather(*[fetch_one(r) for r in all_records]))
@@ -396,7 +399,7 @@ async def root(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context={"nodes": nodes},
+        context={"nodes": nodes, "current_version": _load_version()},
     )
 
 
@@ -417,14 +420,12 @@ async def setup_ssh_key(key: str = Form(...)) -> HTMLResponse:
     if not k:
         return HTMLResponse(
             '<p class="msg-err">Please paste your SSH public key.</p>',
-            status_code=422,
         )
     if not _SSH_KEY_PATTERN.match(k):
         return HTMLResponse(
             '<p class="msg-err">Invalid key format. '
             'Key must start with ssh-ed25519, ssh-rsa, or ecdsa-. '
             'Make sure you copied the PUBLIC key (.pub file).</p>',
-            status_code=422,
         )
     _save_config({"ssh_public_key": k})
     return HTMLResponse(
@@ -439,7 +440,7 @@ async def dashboard_fragment(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(
         request=request,
         name="dashboard_fragment.html",
-        context={"nodes": nodes},
+        context={"nodes": nodes, "current_version": _load_version()},
     )
 
 

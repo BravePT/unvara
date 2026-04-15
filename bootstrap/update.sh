@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Unvara Update Script
+#
+# ⚠  Run from the VPS where BaseHub 1 is installed
+# ⚠  Requires /root/unvara git repo to be present
+# ⚠  Does NOT touch database, WireGuard, firewall, or users
+# ─────────────────────────────────────────────────────────────────────────────
+
+REPO_DIR="/root/unvara/highcloud"
+BASEHUB_SRC="${REPO_DIR}/basehub"
+INSTALL_DIR="/opt/unvara"
+SSH_KEY="/root/.ssh/id_unvara"
+
+# ── output helpers ────────────────────────────────────────────────────────────
+
+BOLD='\033[1m'
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+RESET='\033[0m'
+
+step()    { echo -e "  ${CYAN}→${RESET} $*"; }
+ok()      { echo -e "  ${GREEN}✓${RESET} $*"; }
+error()   { echo -e "  ${RED}✗${RESET} $*" >&2; }
+section() { echo -e "\n${BOLD}── $* ──${RESET}"; }
+
+# ── update local node (BaseHub 1) ─────────────────────────────────────────────
+
+update_local() {
+    step "Pulling latest code from GitHub..."
+    cd /root/unvara && git pull origin main
+
+    step "Copying updated files to ${INSTALL_DIR}..."
+    cp "${BASEHUB_SRC}/server.py"    "${INSTALL_DIR}/server.py"
+    cp "${BASEHUB_SRC}/__init__.py"  "${INSTALL_DIR}/__init__.py"
+
+    # core/*.py — no __pycache__
+    mkdir -p "${INSTALL_DIR}/core"
+    find "${BASEHUB_SRC}/core" -maxdepth 1 -name "*.py" \
+        -exec cp {} "${INSTALL_DIR}/core/" \;
+
+    # templates/, static/, ansible/ — full directories
+    cp -r "${BASEHUB_SRC}/templates/" "${INSTALL_DIR}/templates/"
+    cp -r "${BASEHUB_SRC}/static/"    "${INSTALL_DIR}/static/"
+    cp -r "${REPO_DIR}/ansible/"      "${INSTALL_DIR}/ansible/"
+
+    cp "${REPO_DIR}/VERSION" "${INSTALL_DIR}/VERSION"
+
+    step "Restarting BaseHub service..."
+    NODE_NAME=$(python3 -c "
+import json
+with open('${INSTALL_DIR}/config.json') as f:
+    print(json.load(f)['node_name'])
+")
+    systemctl restart "unvara-${NODE_NAME}"
+    sleep 3
+
+    step "Verifying health..."
+    if systemctl is-active --quiet "unvara-${NODE_NAME}"; then
+        HEALTH=$(curl -s http://localhost:7700/health)
+        ok "BaseHub ${NODE_NAME} is running — ${HEALTH}"
+    else
+        error "BaseHub ${NODE_NAME} failed to start"
+        journalctl -u "unvara-${NODE_NAME}" -n 20 --no-pager
+        exit 1
+    fi
+}
+
+# ── update a remote node over WireGuard ──────────────────────────────────────
+
+update_remote() {
+    local name="$1"
+    local wg_ip="$2"
+
+    step "Updating ${name} (${wg_ip})..."
+
+    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
+        "${BASEHUB_SRC}/server.py" \
+        "${BASEHUB_SRC}/__init__.py" \
+        "root@${wg_ip}:${INSTALL_DIR}/"
+
+    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
+        "${BASEHUB_SRC}/core/" \
+        "${BASEHUB_SRC}/templates/" \
+        "${BASEHUB_SRC}/static/" \
+        "root@${wg_ip}:${INSTALL_DIR}/"
+
+    # copy ansible and VERSION
+    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
+        "${REPO_DIR}/ansible/" \
+        "root@${wg_ip}:${INSTALL_DIR}/"
+
+    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
+        "${REPO_DIR}/VERSION" \
+        "root@${wg_ip}:${INSTALL_DIR}/VERSION"
+
+    ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" \
+        "systemctl restart unvara-${name} && sleep 3 && curl -s http://localhost:7700/health"
+
+    ok "${name} updated successfully"
+}
+
+# ── main ──────────────────────────────────────────────────────────────────────
+
+echo ""
+echo -e "${BOLD}Unvara Update Script${RESET}"
+echo    "════════════════════"
+
+if [[ "${1:-}" == "--all" ]]; then
+
+    section "Local Update"
+    update_local
+
+    section "Cluster Update"
+
+    LOCAL_NAME=$(python3 -c "
+import json
+with open('${INSTALL_DIR}/config.json') as f:
+    print(json.load(f)['node_name'])
+")
+
+    REMOTE_NODES=$(python3 - "${LOCAL_NAME}" <<'EOF'
+import json, sys
+
+local_name = sys.argv[1]
+
+with open('/opt/unvara/config.json') as f:
+    cfg = json.load(f)
+
+nodes = cfg.get('known_nodes', [])
+for n in nodes:
+    if n.get('name') != local_name and n.get('wg_ip'):
+        print(f"{n['name']} {n['wg_ip']}")
+EOF
+)
+
+    if [[ -z "${REMOTE_NODES}" ]]; then
+        echo -e "  ${YELLOW}No remote nodes with WireGuard IPs found — skipping cluster update${RESET}"
+    else
+        while IFS=" " read -r name wg_ip; do
+            update_remote "${name}" "${wg_ip}"
+        done <<< "${REMOTE_NODES}"
+    fi
+
+    echo ""
+    echo -e "${GREEN}${BOLD}✓ All nodes updated to $(cat ${INSTALL_DIR}/VERSION)${RESET}"
+
+else
+
+    section "Local Update"
+    update_local
+
+    echo ""
+    echo -e "${GREEN}${BOLD}✓ BaseHub updated to $(cat ${INSTALL_DIR}/VERSION)${RESET}"
+    echo -e "  Run ${CYAN}bash update.sh --all${RESET} to update all cluster nodes"
+
+fi
+
+echo ""
