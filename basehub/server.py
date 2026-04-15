@@ -572,7 +572,8 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
     else:
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
-                resp = await client.get(f"http://{node['ip']}:{BASEHUB_PORT}/node")
+                fetch_ip = node.get("wg_ip") or node["ip"]
+                resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
                 if resp.status_code == 200:
                     live = resp.json()
                     reachable = True
