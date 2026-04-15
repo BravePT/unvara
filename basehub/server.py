@@ -261,14 +261,14 @@ def _collect_node_info() -> NodeInfo:
 
 async def _collect_cluster() -> ClusterInfo:
     try:
-        node_ips = [n["ip"] for n in database.get_nodes() if n.get("ip")]
+        node_records = [n for n in database.get_nodes() if n.get("ip")]
     except Exception:
         config = _load_config()
-        node_ips = [n["ip"] for n in config.get("known_nodes", []) if n.get("ip")]
-    if not node_ips:
-        node_ips = KNOWN_NODE_IPS
-    logger.info(f"check_nodes called with: {node_ips!r}")
-    results = await asyncio.to_thread(check_nodes, node_ips, BASEHUB_PORT)
+        node_records = [n for n in config.get("known_nodes", []) if n.get("ip")]
+    if not node_records:
+        node_records = [{"ip": ip} for ip in KNOWN_NODE_IPS]
+    logger.info(f"check_nodes called with: {[n['ip'] for n in node_records]!r}")
+    results = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
     nodes = [NodeStatus(ip=ip, status=status) for ip, status in results.items()]
     return ClusterInfo(nodes=sorted(nodes, key=lambda n: n.ip))
 
@@ -284,14 +284,24 @@ async def _collect_all_nodes() -> list[dict]:
     all_records: list[dict] = []
     try:
         for n in database.get_nodes():
-            all_records.append({"name": n["name"], "ip": n["ip"], "role": n.get("role", "compute")})
+            all_records.append({
+                "name":   n["name"],
+                "ip":     n["ip"],
+                "role":   n.get("role", "compute"),
+                "wg_ip":  n.get("wg_ip") or "",
+            })
             seen_names.add(n["name"])
     except Exception:
         pass
     for n in config.get("known_nodes", []):
         name = n.get("name", "")
         if name and name not in seen_names:
-            all_records.append({"name": name, "ip": n.get("ip", ""), "role": n.get("role", "compute")})
+            all_records.append({
+                "name":  name,
+                "ip":    n.get("ip", ""),
+                "role":  n.get("role", "compute"),
+                "wg_ip": n.get("wg_ip") or "",
+            })
             seen_names.add(name)
     # Ensure local node is present even on a fresh install
     if local_name and local_name not in seen_names:
@@ -317,8 +327,9 @@ async def _collect_all_nodes() -> list[dict]:
                 "uptime":      info.uptime,
             }
         try:
+            fetch_ip = record.get("wg_ip") or record["ip"]
             async with httpx.AsyncClient(timeout=3.0) as client:
-                resp = await client.get(f"http://{record['ip']}:{BASEHUB_PORT}/node")
+                resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
                 if resp.status_code == 200:
                     data = resp.json()
                     return {
@@ -429,10 +440,10 @@ async def nodes_check_name(name: str) -> dict:
 async def nodes_page(request: Request) -> HTMLResponse:
     config = _load_config()
     known = config.get("known_nodes", [])
-    ips = [n["ip"] for n in known if n.get("ip")]
+    node_records = [n for n in known if n.get("ip")]
     statuses: dict[str, str] = {}
-    if ips:
-        statuses = await asyncio.to_thread(check_nodes, ips, BASEHUB_PORT)
+    if node_records:
+        statuses = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
     nodes = [
         {
             "name": n.get("name", ""),
@@ -455,8 +466,9 @@ async def nodes_table(request: Request) -> HTMLResponse:
     known = config.get("known_nodes", [])
     ips = [n["ip"] for n in known if n.get("ip")]
     statuses: dict[str, str] = {}
-    if ips:
-        statuses = await asyncio.to_thread(check_nodes, ips, BASEHUB_PORT)
+    node_records = [n for n in known if n.get("ip")]
+    if node_records:
+        statuses = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
     nodes = [
         {
             "name": n.get("name", ""),

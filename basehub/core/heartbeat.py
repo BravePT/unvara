@@ -26,28 +26,43 @@ def _check_node(node_ip: str, node_port: int, timeout: float) -> tuple[str, str]
 
 
 def check_nodes(
-    node_ips: list[str],
+    nodes: list[dict],
     port: int,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> dict[str, str]:
     """Check reachability of a list of BaseHub nodes on a given port.
 
+    Each node dict must have an "ip" key and optionally a "wg_ip" key.
+    If wg_ip is present and non-empty it is used for the TCP check so
+    traffic stays inside the WireGuard tunnel. Falls back to public ip.
+
     Args:
-        node_ips: IP addresses to check.
-        port:     Port to attempt a TCP connection on.
-        timeout:  Per-node connect timeout in seconds.
+        nodes:   List of node dicts with at minimum {"ip": "..."}.
+        port:    Port to attempt a TCP connection on.
+        timeout: Per-node connect timeout in seconds.
 
     Returns:
-        Dict mapping each IP to "alive" or "unreachable".
+        Dict mapping each node's public ip to "alive" or "unreachable".
     """
-    if not node_ips:
+    if not nodes:
         return {}
 
-    futures = {
-        _executor.submit(_check_node, ip, port, timeout): ip
-        for ip in node_ips
-    }
-    return {ip: state for ip, state in (f.result() for f in as_completed(futures))}
+    futures = {}
+    for node in nodes:
+        public_ip = node.get("ip", "")
+        check_ip  = node.get("wg_ip") or public_ip
+        if not isinstance(check_ip, str) or not check_ip.strip():
+            continue
+        future = _executor.submit(_check_node, check_ip, port, timeout)
+        # key the result back to public_ip so callers always get public IPs
+        futures[future] = public_ip
+
+    results: dict[str, str] = {}
+    for future in as_completed(futures):
+        public_ip = futures[future]
+        _, state  = future.result()
+        results[public_ip] = state
+    return results
 
 
 if __name__ == "__main__":
@@ -55,10 +70,10 @@ if __name__ == "__main__":
 
     logging.basicConfig(level=logging.DEBUG, format="%(levelname)s: %(message)s")
 
-    test_port = int(sys.argv[1]) if len(sys.argv) > 1 else 7700
-    test_ips = sys.argv[2:] if len(sys.argv) > 2 else ["127.0.0.1"]
+    test_port  = int(sys.argv[1]) if len(sys.argv) > 1 else 7700
+    test_nodes = [{"ip": ip} for ip in (sys.argv[2:] if len(sys.argv) > 2 else ["127.0.0.1"])]
 
-    print(f"Checking {test_ips} on port {test_port}...")
-    results = check_nodes(test_ips, test_port)
+    print(f"Checking {[n['ip'] for n in test_nodes]} on port {test_port}...")
+    results = check_nodes(test_nodes, test_port)
     for ip, state in results.items():
         print(f"  {ip}  →  {state}")

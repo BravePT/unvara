@@ -143,7 +143,8 @@ def get_nodes() -> list[dict]:
     with _connect() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, name, ip, role, status, registered_at, last_seen
+                SELECT id, name, ip, role, status, registered_at, last_seen,
+                       wg_ip, wg_public_key
                 FROM nodes ORDER BY id
             """)
             return [dict(row) for row in cur.fetchall()]
