@@ -254,6 +254,24 @@ _SSH_KEY_PATTERN = re.compile(
 )
 
 
+def _async_client(target_ip: str, timeout: float) -> httpx.AsyncClient:
+    """Return an AsyncClient that binds to the local WG interface for 10.99.x.x targets.
+
+    Without binding, the kernel sends traffic to WireGuard addresses through the
+    default gateway (eth0) instead of wg0, causing every remote node check to
+    appear unreachable.  Binding to the local wg_ip forces correct routing.
+    Falls back to an unbound client for public IPs or when WireGuard is not
+    configured on this node.
+    """
+    local_wg_ip = _load_config().get("wg_ip", "")
+    if local_wg_ip and target_ip.startswith("10.99."):
+        return httpx.AsyncClient(
+            transport=httpx.AsyncHTTPTransport(local_address=local_wg_ip),
+            timeout=timeout,
+        )
+    return httpx.AsyncClient(timeout=timeout)
+
+
 def _remove_known_host(ip: str) -> None:
     """Remove the SSH host key for ip from the unvara user's known_hosts.
 
@@ -442,7 +460,7 @@ async def _collect_all_nodes() -> list[dict]:
             }
         try:
             fetch_ip = record.get("wg_ip") or record["ip"]
-            async with httpx.AsyncClient(timeout=3.0) as client:
+            async with _async_client(fetch_ip, 3.0) as client:
                 resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
                 if resp.status_code == 200:
                     data = resp.json()
@@ -703,8 +721,8 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
         reachable = True
     else:
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                fetch_ip = node.get("wg_ip") or node["ip"]
+            fetch_ip = node.get("wg_ip") or node["ip"]
+            async with _async_client(fetch_ip, 5.0) as client:
                 resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
                 if resp.status_code == 200:
                     live = resp.json()
