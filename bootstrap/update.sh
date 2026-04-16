@@ -44,10 +44,10 @@ update_local() {
     find "${BASEHUB_SRC}/core" -maxdepth 1 -name "*.py" \
         -exec cp {} "${INSTALL_DIR}/core/" \;
 
-    # templates/, static/, ansible/ — full directories
-    cp -r "${BASEHUB_SRC}/templates/" "${INSTALL_DIR}/templates/"
-    cp -r "${BASEHUB_SRC}/static/"    "${INSTALL_DIR}/static/"
-    cp -r "${ANSIBLE_SRC}/"           "${INSTALL_DIR}/ansible/"
+    # templates/, static/, ansible/ — copy contents, not directory itself
+    cp -r "${BASEHUB_SRC}/templates/." "${INSTALL_DIR}/templates/"
+    cp -r "${BASEHUB_SRC}/static/."    "${INSTALL_DIR}/static/"
+    cp -r "${ANSIBLE_SRC}/."           "${INSTALL_DIR}/ansible/"
 
     cp "${REPO_DIR}/VERSION"          "${INSTALL_DIR}/VERSION"
     cp "${REPO_DIR}/requirements.txt" "${INSTALL_DIR}/requirements.txt"
@@ -94,14 +94,17 @@ update_remote() {
         scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no "$f" "root@${wg_ip}:${INSTALL_DIR}/core/"
     done
 
+    # copy directory contents — /. idiom ensures new files are picked up correctly
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
-        "${BASEHUB_SRC}/templates/" \
-        "${BASEHUB_SRC}/static/" \
-        "root@${wg_ip}:${INSTALL_DIR}/"
+        "${BASEHUB_SRC}/templates/." \
+        "root@${wg_ip}:${INSTALL_DIR}/templates/"
 
-    # copy ansible, VERSION, and requirements.txt
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
-        "${ANSIBLE_SRC}/" \
+        "${BASEHUB_SRC}/static/." \
+        "root@${wg_ip}:${INSTALL_DIR}/static/"
+
+    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
+        "${ANSIBLE_SRC}/." \
         "root@${wg_ip}:${INSTALL_DIR}/ansible/"
 
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
