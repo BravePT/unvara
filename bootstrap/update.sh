@@ -84,6 +84,13 @@ update_remote() {
 
     step "Updating ${name} (${wg_ip})..."
 
+    # Verify rsync is available on remote (standard on Ubuntu, but fail loudly if missing)
+    if ! ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
+         "root@${wg_ip}" "command -v rsync >/dev/null 2>&1"; then
+        error "${name}: rsync not installed on remote — install with: apt-get install -y rsync"
+        return 1
+    fi
+
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
         "${BASEHUB_SRC}/server.py" \
         "${BASEHUB_SRC}/__init__.py" \
@@ -94,17 +101,21 @@ update_remote() {
         scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no "$f" "root@${wg_ip}:${INSTALL_DIR}/core/"
     done
 
-    # copy directory contents — /. idiom ensures new files are picked up correctly
-    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
-        "${BASEHUB_SRC}/templates/." \
+    # rsync directory contents — trailing slash = "contents of", not the directory itself
+    # --delete ensures stale files removed on remote; -z compresses over the wire
+    rsync -az --delete \
+        -e "ssh -i ${SSH_KEY} -o StrictHostKeyChecking=no" \
+        "${BASEHUB_SRC}/templates/" \
         "root@${wg_ip}:${INSTALL_DIR}/templates/"
 
-    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
-        "${BASEHUB_SRC}/static/." \
+    rsync -az --delete \
+        -e "ssh -i ${SSH_KEY} -o StrictHostKeyChecking=no" \
+        "${BASEHUB_SRC}/static/" \
         "root@${wg_ip}:${INSTALL_DIR}/static/"
 
-    scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no -r \
-        "${ANSIBLE_SRC}/." \
+    rsync -az --delete \
+        -e "ssh -i ${SSH_KEY} -o StrictHostKeyChecking=no" \
+        "${ANSIBLE_SRC}/" \
         "root@${wg_ip}:${INSTALL_DIR}/ansible/"
 
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \

@@ -627,3 +627,19 @@ def reactivate_ssh_key(key_id: int) -> bool:
             updated = cur.rowcount > 0
         conn.commit()
     return updated
+
+
+def delete_ssh_key(key_id: int) -> bool:
+    """Hard-delete an SSH key record. Returns True if a row was deleted.
+
+    Caller MUST verify the key is inactive before calling this.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM ssh_keys WHERE id = %s",
+                (key_id,),
+            )
+            deleted = cur.rowcount > 0
+        conn.commit()
+    return deleted

@@ -1249,7 +1249,7 @@ _PER_PAGE = 50
 
 _KNOWN_AUDIT_ACTIONS = [
     "admin_created", "login", "login_failed", "logout",
-    "ssh_key_set", "ssh_key_added", "ssh_key_deactivated", "ssh_key_reactivated",
+    "ssh_key_set", "ssh_key_added", "ssh_key_deactivated", "ssh_key_reactivated", "ssh_key_deleted",
     "node_add_started", "node_added", "node_add_failed", "node_removed",
 ]
 
@@ -1421,6 +1421,32 @@ async def settings_ssh_key_reactivate(request: Request, key_id: int) -> HTMLResp
         actor=actor, actor_ip=_request_ip(request),
         action="ssh_key_reactivated", target=key["name"],
         details={"key_id": key_id, "fingerprint": key["fingerprint"]},
+    )
+    response = HTMLResponse(content="", status_code=200)
+    response.headers["HX-Redirect"] = "/settings/ssh-keys"
+    return response
+
+
+@app.post("/settings/ssh-keys/{key_id}/delete", response_class=HTMLResponse)
+async def settings_ssh_key_delete(request: Request, key_id: int) -> HTMLResponse:
+    if request.state.session_user.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+    try:
+        key = database.get_ssh_key(key_id)
+    except Exception:
+        key = None
+    if key is None:
+        return HTMLResponse('<p class="msg-err">Key not found.</p>', status_code=404)
+    if key["is_active"]:
+        return HTMLResponse(
+            '<p class="msg-err">Cannot delete an active key. Deactivate it first.</p>'
+        )
+    database.delete_ssh_key(key_id)
+    actor = request.state.session_user.get("u", "unknown")
+    database.log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="ssh_key_deleted", target=key["name"],
+        details={"key_id": key_id, "fingerprint": key["fingerprint"], "key_type": key["key_type"]},
     )
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/settings/ssh-keys"

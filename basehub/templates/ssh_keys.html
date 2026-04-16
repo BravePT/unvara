@@ -107,9 +107,17 @@
             <button class="btn-cancel"
                     style="color:#3fb950; font-size:12px;"
                     hx-post="/settings/ssh-keys/{{ key.id }}/reactivate"
-                    hx-target="#key-err-{{ key.id }}"
-                    hx-swap="innerHTML">
+                    hx-target="closest tr"
+                    hx-swap="outerHTML">
               Reactivate
+            </button>
+            <button class="btn-cancel"
+                    style="color:#f85149; font-size:12px; margin-left:8px;"
+                    hx-post="/settings/ssh-keys/{{ key.id }}/delete"
+                    hx-target="closest tr"
+                    hx-swap="outerHTML"
+                    hx-confirm="Delete this key permanently? The audit log entries referring to it will remain.">
+              Delete
             </button>
             {% endif %}
           </td>
