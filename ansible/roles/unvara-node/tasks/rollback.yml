@@ -9,11 +9,11 @@
     line: 'PasswordAuthentication yes'
     state: present
 
-- name: Remove Unvara SSH public key from root authorized_keys
+- name: Remove Unvara SSH public keys from root authorized_keys
   ansible.posix.authorized_key:
     user: root
     state: absent
-    key: "{{ ssh_public_key }}"
+    key: "{{ ssh_public_keys }}"
 
 - name: Restore PermitRootLogin to yes
   ansible.builtin.lineinfile:

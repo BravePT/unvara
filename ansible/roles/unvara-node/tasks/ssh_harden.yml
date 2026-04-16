@@ -1,11 +1,11 @@
 ---
 # Key must be in place before password auth is disabled — order matters.
 
-- name: Add Unvara SSH public key to root authorized_keys
+- name: Add Unvara SSH public keys to root authorized_keys
   ansible.posix.authorized_key:
     user: root
     state: present
-    key: "{{ ssh_public_key }}"
+    key: "{{ ssh_public_keys }}"
 
 - name: Disable SSH password authentication
   ansible.builtin.lineinfile:

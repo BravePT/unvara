@@ -1,5 +1,7 @@
 """Database connection and schema management for BaseHub."""
 
+import base64
+import hashlib
 import json
 import logging
 import uuid
@@ -126,6 +128,19 @@ def init_db() -> None:
                     target     VARCHAR(128),
                     details    JSONB,
                     success    BOOLEAN      NOT NULL DEFAULT true
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS ssh_keys (
+                    id           SERIAL PRIMARY KEY,
+                    name         VARCHAR(64)  NOT NULL,
+                    public_key   TEXT         NOT NULL,
+                    key_type     VARCHAR(32)  NOT NULL,
+                    fingerprint  VARCHAR(64)  NOT NULL UNIQUE,
+                    added_by     VARCHAR(64)  NOT NULL,
+                    added_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                    last_used_at TIMESTAMPTZ,
+                    is_active    BOOLEAN      NOT NULL DEFAULT true
                 )
             """)
         conn.commit()
@@ -500,3 +515,115 @@ def get_audit_log(
             rows = [dict(r) for r in cur.fetchall()]
 
     return rows, total
+
+
+# ── ssh keys ───────────────────────────────────────────────────────────────────
+
+def _compute_ssh_fingerprint(public_key: str) -> str:
+    """Return SHA256 fingerprint in the same format as ssh-keygen -lf."""
+    parts = public_key.strip().split()
+    if len(parts) < 2:
+        raise ValueError("Invalid SSH public key: expected at least type and key fields")
+    padded = parts[1] + "=" * (-len(parts[1]) % 4)
+    key_bytes = base64.b64decode(padded)
+    digest = hashlib.sha256(key_bytes).digest()
+    fp = base64.b64encode(digest).rstrip(b"=").decode()
+    return f"SHA256:{fp}"
+
+
+def add_ssh_key(name: str, public_key: str, added_by: str) -> dict:
+    """Parse, fingerprint, and insert a new SSH public key. Returns the inserted record.
+
+    Raises ValueError for malformed keys.
+    Raises psycopg2.errors.UniqueViolation if the fingerprint already exists.
+    """
+    pub = public_key.strip()
+    parts = pub.split()
+    if len(parts) < 2:
+        raise ValueError("Invalid SSH public key format")
+    key_type = parts[0]
+    fingerprint = _compute_ssh_fingerprint(pub)
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                INSERT INTO ssh_keys (name, public_key, key_type, fingerprint, added_by)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, name, public_key, key_type, fingerprint,
+                          added_by, added_at, last_used_at, is_active
+                """,
+                (name[:64], pub, key_type[:32], fingerprint, added_by[:64]),
+            )
+            row = dict(cur.fetchone())
+        conn.commit()
+    logger.info(f"SSH key added: {name!r} {fingerprint} by {added_by!r}")
+    return row
+
+
+def list_ssh_keys(active_only: bool = True) -> list[dict]:
+    """Return SSH key records ordered by id. Filters to active keys when active_only=True."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            if active_only:
+                cur.execute("""
+                    SELECT id, name, public_key, key_type, fingerprint,
+                           added_by, added_at, last_used_at, is_active
+                    FROM ssh_keys WHERE is_active = true ORDER BY id
+                """)
+            else:
+                cur.execute("""
+                    SELECT id, name, public_key, key_type, fingerprint,
+                           added_by, added_at, last_used_at, is_active
+                    FROM ssh_keys ORDER BY id
+                """)
+            return [dict(r) for r in cur.fetchall()]
+
+
+def get_ssh_key(key_id: int) -> dict | None:
+    """Return a single SSH key record by id, or None if not found."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT id, name, public_key, key_type, fingerprint,
+                       added_by, added_at, last_used_at, is_active
+                FROM ssh_keys WHERE id = %s
+            """, (key_id,))
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+
+def count_active_ssh_keys() -> int:
+    """Return the number of currently active SSH keys."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM ssh_keys WHERE is_active = true")
+            return cur.fetchone()[0]
+
+
+def deactivate_ssh_key(key_id: int) -> bool:
+    """Set is_active=false for a key. Returns True if a row was updated.
+
+    Caller is responsible for checking the last-key safeguard before calling this.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ssh_keys SET is_active = false WHERE id = %s",
+                (key_id,),
+            )
+            updated = cur.rowcount > 0
+        conn.commit()
+    return updated
+
+
+def reactivate_ssh_key(key_id: int) -> bool:
+    """Set is_active=true for a key. Returns True if a row was updated."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ssh_keys SET is_active = true WHERE id = %s",
+                (key_id,),
+            )
+            updated = cur.rowcount > 0
+        conn.commit()
+    return updated

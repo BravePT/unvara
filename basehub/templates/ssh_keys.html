@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">SSH Keys</div>
+  <div class="page-subtitle">Trusted public keys installed on all newly onboarded nodes</div>
+</div>
+
+<div class="form-warn" style="margin-bottom:24px; font-size:12px;">
+  Deactivating a key does not remove it from already-onboarded nodes.
+  Keys stay in the audit trail. Use "Rotate Keys" (planned for 0.6) to push changes to existing nodes.
+</div>
+
+<!-- ── trusted keys table ─────────────────────────────────────────── -->
+
+<div class="section">
+  <div class="section-header">
+    <p class="section-label">Trusted Keys</p>
+    <button id="btn-add-key" class="btn-refresh"
+            onclick="document.getElementById('add-key-form').style.display='block'; this.style.display='none';">
+      ＋ Add Key
+    </button>
+  </div>
+
+  <!-- add key inline form -->
+  <div id="add-key-form" style="display:none; margin-bottom:16px;">
+    <div class="form-card">
+      <form hx-post="/settings/ssh-keys/add"
+            hx-target="#add-key-result"
+            hx-swap="innerHTML"
+            hx-on::after-request="if(event.detail.successful) this.reset()">
+
+        <div class="form-row">
+          <label class="form-label" for="key-name">
+            Key Name
+            <span class="form-hint">e.g. rui-laptop</span>
+          </label>
+          <input class="form-input" id="key-name" name="name" type="text"
+                 placeholder="rui-laptop" maxlength="64" required>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="key-value">
+            Public Key
+            <span class="form-hint">paste contents of .pub file</span>
+          </label>
+          <textarea class="setup-textarea" id="key-value" name="public_key"
+                    placeholder="ssh-ed25519 AAAA..." rows="3" required></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn-primary" type="submit">Save Key</button>
+          <button class="btn-cancel" type="button"
+                  onclick="document.getElementById('add-key-form').style.display='none'; document.getElementById('btn-add-key').style.display='';">
+            ✕ Cancel
+          </button>
+        </div>
+
+      </form>
+      <div id="add-key-result" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- key table -->
+  <div class="cluster-table-wrap">
+    {% if keys %}
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Fingerprint</th>
+          <th>Type</th>
+          <th>Added By</th>
+          <th>Added At</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for key in keys %}
+        <tr>
+          <td>{{ key.name }}</td>
+          <td style="font-family:'Courier New',monospace; font-size:11px; color:#79c0ff;">
+            {{ key.fingerprint }}
+          </td>
+          <td style="color:#8b949e;">{{ key.key_type }}</td>
+          <td style="color:#8b949e;">{{ key.added_by }}</td>
+          <td style="color:#8b949e;">{{ key.added_at_fmt }}</td>
+          <td>
+            {% if key.is_active %}
+            <span class="status-alive">active</span>
+            {% else %}
+            <span class="status-unreachable">inactive</span>
+            {% endif %}
+          </td>
+          <td>
+            <span id="key-err-{{ key.id }}" style="font-size:12px;"></span>
+            {% if key.is_active %}
+            <button class="btn-cancel"
+                    style="color:#d29922; font-size:12px;"
+                    hx-post="/settings/ssh-keys/{{ key.id }}/deactivate"
+                    hx-target="#key-err-{{ key.id }}"
+                    hx-swap="innerHTML">
+              Deactivate
+            </button>
+            {% else %}
+            <button class="btn-cancel"
+                    style="color:#3fb950; font-size:12px;"
+                    hx-post="/settings/ssh-keys/{{ key.id }}/reactivate"
+                    hx-target="#key-err-{{ key.id }}"
+                    hx-swap="innerHTML">
+              Reactivate
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty" style="padding:24px;">No SSH keys configured yet. Add one above.</div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

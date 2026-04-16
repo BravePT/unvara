@@ -68,7 +68,6 @@ def run_onboarding(
     password: str,
     name:     str,
     role:     str,
-    ssh_key:  str,
 ) -> str:
     """Start an onboarding job in a background thread and return the job_id."""
     job_id = str(uuid.uuid4())
@@ -82,7 +81,7 @@ def run_onboarding(
 
     thread = threading.Thread(
         target=_run_job,
-        args=(job, password, ssh_key),
+        args=(job, password),
         daemon=True,
         name=f"onboard-{name}",
     )
@@ -105,7 +104,7 @@ def get_job(job_id: str) -> OnboardingJob | None:
 
 # ── internals ─────────────────────────────────────────────────────────────────
 
-def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
+def _run_job(job: OnboardingJob, password: str) -> None:
     job.status     = "running"
     job.started_at = time.time()
     inv_path: str | None = None
@@ -131,6 +130,19 @@ def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
                 job.wg_ip = wg_ip
             except Exception as exc:
                 logger.warning(f"[{job.job_id}] assign_node_identity failed: {exc}")
+
+        # Load all active SSH public keys from DB; fall back to config.json
+        ssh_public_keys = ""
+        if _DB_AVAILABLE:
+            try:
+                active_keys = _db.list_ssh_keys(active_only=True)
+                ssh_public_keys = "\n".join(k["public_key"] for k in active_keys)
+            except Exception as exc:
+                logger.warning(f"[{job.job_id}] Failed to load SSH keys from DB: {exc}")
+        if not ssh_public_keys:
+            ssh_public_keys = _load_config().get("ssh_public_key", "")
+        if not ssh_public_keys:
+            raise RuntimeError("No SSH public keys configured — complete setup first")
 
         config              = _load_config()
         basehub1_public_ip  = config.get("node_ip", "")
@@ -166,7 +178,7 @@ def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
             "--extra-vars", json.dumps({
                 "node_name":        job.node_name,
                 "node_role":        job.node_role,
-                "ssh_public_key":   ssh_key,
+                "ssh_public_keys":  ssh_public_keys,
                 "wg_ip":            wg_ip,
                 "basehub1_ip":      basehub1_public_ip,
                 "basehub1_wg_ip":   "10.99.0.1",

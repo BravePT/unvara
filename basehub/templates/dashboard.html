@@ -13,11 +13,29 @@
   {% endif %}
 </div>
 
-<div id="dashboard-content"
-     hx-get="/dashboard/fragment"
-     hx-trigger="every 10s"
-     hx-swap="outerHTML">
-  {% include "dashboard_fragment.html" %}
+{% if nodes %}
+<div class="node-grid">
+  {% for node in nodes %}
+  <div class="node-card"
+       hx-get="/nodes/{{ node.name }}/card"
+       hx-trigger="load"
+       hx-swap="outerHTML">
+    <div class="node-card-header">
+      <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+        <span class="status-dot" style="background:#30363d;"></span>
+        <span class="node-card-name">{{ node.name }}</span>
+        {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
+      </div>
+      <span class="role-badge">{{ node.role }}</span>
+    </div>
+    <div class="node-card-metrics" style="color:#484f58; font-size:12px;">
+      <span class="node-card-loading">Loading…</span>
+    </div>
+  </div>
+  {% endfor %}
 </div>
+{% else %}
+<p class="empty">No nodes found.</p>
+{% endif %}
 
 {% endblock %}

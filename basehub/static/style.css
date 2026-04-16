@@ -84,6 +84,20 @@ body {
   color: #58a6ff;
 }
 
+.nav-section-label {
+  color: #484f58;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 12px 20px 4px;
+}
+
+.node-card-loading {
+  color: #484f58;
+  font-size: 12px;
+}
+
 .content {
   flex: 1;
   overflow: auto;

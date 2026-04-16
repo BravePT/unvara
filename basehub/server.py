@@ -198,6 +198,14 @@ async def startup() -> None:
         )
     except Exception as exc:
         logger.warning(f"Local node registration skipped: {exc}")
+    # Migrate ssh_public_key from config.json to ssh_keys table on first run
+    try:
+        existing_key = _load_config().get("ssh_public_key", "").strip()
+        if existing_key and database.count_active_ssh_keys() == 0:
+            database.add_ssh_key(name="initial-key", public_key=existing_key, added_by="system")
+            logger.info("Migrated ssh_public_key from config.json to ssh_keys table")
+    except Exception as exc:
+        logger.warning(f"SSH key migration skipped: {exc}")
     await _cleanup_stale_wg_peers()
 
 
@@ -315,6 +323,11 @@ def _load_config() -> dict:
 
 
 def _has_ssh_key() -> bool:
+    try:
+        if database.count_active_ssh_keys() > 0:
+            return True
+    except Exception:
+        pass
     return bool(_load_config().get("ssh_public_key", "").strip())
 
 
@@ -504,17 +517,64 @@ async def _collect_all_nodes() -> list[dict]:
     return list(await asyncio.gather(*[fetch_one(r) for r in all_records]))
 
 
+def _get_node_stubs() -> list[dict]:
+    """Return a lightweight node list (no live checks) suitable for placeholder rendering.
+
+    Reads from DB first, fills gaps from config.json. Always places the local
+    node first. No HTTP calls are made.
+    """
+    local_ip   = _primary_ip()
+    config     = _load_config()
+    local_name = config.get("node_name", "")
+
+    seen_names: set[str] = set()
+    stubs: list[dict] = []
+    try:
+        for n in database.get_nodes():
+            stubs.append({
+                "name":     n["name"],
+                "ip":       n["ip"],
+                "role":     n.get("role", "compute"),
+                "wg_ip":    n.get("wg_ip") or "",
+                "is_local": n["name"] == local_name or n["ip"] == local_ip,
+            })
+            seen_names.add(n["name"])
+    except Exception:
+        pass
+    for n in config.get("known_nodes", []):
+        name = n.get("name", "")
+        if name and name not in seen_names:
+            stubs.append({
+                "name":     name,
+                "ip":       n.get("ip", ""),
+                "role":     n.get("role", "compute"),
+                "wg_ip":    n.get("wg_ip") or "",
+                "is_local": name == local_name,
+            })
+            seen_names.add(name)
+    if local_name and local_name not in seen_names:
+        stubs.insert(0, {
+            "name":     local_name,
+            "ip":       local_ip,
+            "role":     config.get("role", NODE_ROLE),
+            "wg_ip":    config.get("wg_ip", ""),
+            "is_local": True,
+        })
+    stubs.sort(key=lambda n: 0 if n["is_local"] else 1)
+    return stubs
+
+
 # ── routes ─────────────────────────────────────────────────────────────────────
 
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
     if not _has_ssh_key():
         return RedirectResponse(url="/setup", status_code=302)
-    nodes = await _collect_all_nodes()
+    nodes = _get_node_stubs()
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context={"nodes": nodes, "current_version": _load_version()},
+        context={"nodes": nodes},
     )
 
 
@@ -545,6 +605,11 @@ async def setup_ssh_key(request: Request, key: str = Form(...)) -> HTMLResponse:
     _save_config({"ssh_public_key": k})
     actor = getattr(request.state, "session_user", {}).get("u", "unknown")
     key_type = k.split()[0]
+    # Also persist to ssh_keys table so the management UI shows it
+    try:
+        database.add_ssh_key(name="initial-key", public_key=k, added_by=actor)
+    except Exception:
+        pass  # Key may already exist from a previous setup — not fatal
     database.log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="ssh_key_set", details={"key_type": key_type},
@@ -557,6 +622,7 @@ async def setup_ssh_key(request: Request, key: str = Form(...)) -> HTMLResponse:
 
 @app.get("/dashboard/fragment", response_class=HTMLResponse)
 async def dashboard_fragment(request: Request) -> HTMLResponse:
+    """Legacy HTMX endpoint — kept for backward compatibility. No longer used by dashboard.html."""
     nodes = await _collect_all_nodes()
     return templates.TemplateResponse(
         request=request,
@@ -596,43 +662,7 @@ async def nodes_check_name(name: str) -> dict:
 
 @app.get("/nodes", response_class=HTMLResponse)
 async def nodes_page(request: Request) -> HTMLResponse:
-    # DB first (provides wg_ip so heartbeat uses the WireGuard tunnel),
-    # config.json fills any gaps for nodes not yet registered in the DB.
-    seen_names: set[str] = set()
-    node_records: list[dict] = []
-    try:
-        for n in database.get_nodes():
-            if n.get("ip"):
-                node_records.append({
-                    "name":  n["name"],
-                    "ip":    n["ip"],
-                    "role":  n.get("role", "compute"),
-                    "wg_ip": n.get("wg_ip") or "",
-                })
-                seen_names.add(n["name"])
-    except Exception:
-        pass
-    config = _load_config()
-    for n in config.get("known_nodes", []):
-        if n.get("name") not in seen_names and n.get("ip"):
-            node_records.append({
-                "name":  n.get("name", ""),
-                "ip":    n.get("ip", ""),
-                "role":  n.get("role", "compute"),
-                "wg_ip": n.get("wg_ip") or "",
-            })
-    statuses: dict[str, str] = {}
-    if node_records:
-        statuses = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
-    nodes = [
-        {
-            "name":   n["name"],
-            "ip":     n["ip"],
-            "role":   n["role"],
-            "status": statuses.get(n["ip"], "unreachable"),
-        }
-        for n in node_records
-    ]
+    nodes = _get_node_stubs()
     return templates.TemplateResponse(
         request=request,
         name="nodes.html",
@@ -683,6 +713,111 @@ async def nodes_table(request: Request) -> HTMLResponse:
         request=request,
         name="nodes_table.html",
         context={"nodes": nodes},
+    )
+
+
+@app.get("/nodes/{node_name}/card", response_class=HTMLResponse)
+async def node_card(request: Request, node_name: str) -> HTMLResponse:
+    """Return the live node card fragment for a single node.
+
+    Called by HTMX on initial page load and every 10 s thereafter.
+    The returned card div contains its own hx-trigger so it keeps refreshing.
+    """
+    if not _NODE_NAME_PATTERN.match(node_name):
+        return HTMLResponse(
+            '<div class="node-card"><p class="msg-err">Invalid node name.</p></div>',
+            status_code=400,
+        )
+
+    # Look up record — DB first, config.json fallback
+    record: dict | None = None
+    try:
+        row = database.get_node_by_name(node_name)
+        if row:
+            record = {
+                "name":   row["name"],
+                "ip":     row["ip"],
+                "role":   row.get("role", "compute"),
+                "wg_ip":  row.get("wg_ip") or "",
+            }
+    except Exception:
+        pass
+    if record is None:
+        cfg = _load_config()
+        raw = next(
+            (n for n in cfg.get("known_nodes", []) if n.get("name") == node_name), None
+        )
+        if raw:
+            record = {
+                "name":  node_name,
+                "ip":    raw.get("ip", ""),
+                "role":  raw.get("role", "compute"),
+                "wg_ip": raw.get("wg_ip") or "",
+            }
+    if record is None:
+        return HTMLResponse(
+            '<div class="node-card"><p class="msg-err">Node not found.</p></div>',
+            status_code=404,
+        )
+
+    local_name = _load_config().get("node_name", "")
+    local_ip   = _primary_ip()
+    is_local   = record["name"] == local_name or record["ip"] == local_ip
+
+    node_data: dict
+    if is_local:
+        info = _collect_node_info()
+        node_data = {
+            "name":        info.node_name,
+            "ip":          info.ip,
+            "role":        info.role,
+            "reachable":   True,
+            "is_local":    True,
+            "cpu_percent": info.cpu_percent,
+            "ram":         info.ram.model_dump(),
+            "disk":        info.disk.model_dump(),
+            "uptime":      info.uptime,
+            "version":     info.version,
+        }
+    else:
+        fetch_ip = record.get("wg_ip") or record["ip"]
+        try:
+            async with _async_client(fetch_ip, 3.0) as client:
+                resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
+                if resp.status_code == 200:
+                    data = resp.json()
+                    node_data = {
+                        "name":        record["name"],
+                        "ip":          record["ip"],
+                        "role":        data.get("role", record["role"]),
+                        "reachable":   True,
+                        "is_local":    False,
+                        "cpu_percent": data.get("cpu_percent"),
+                        "ram":         data.get("ram"),
+                        "disk":        data.get("disk"),
+                        "uptime":      data.get("uptime"),
+                        "version":     data.get("version", "unknown"),
+                    }
+                else:
+                    raise ValueError(f"HTTP {resp.status_code}")
+        except Exception:
+            node_data = {
+                "name":        record["name"],
+                "ip":          record["ip"],
+                "role":        record["role"],
+                "reachable":   False,
+                "is_local":    False,
+                "cpu_percent": None,
+                "ram":         None,
+                "disk":        None,
+                "uptime":      None,
+                "version":     "unknown",
+            }
+
+    return templates.TemplateResponse(
+        request=request,
+        name="node_card_fragment.html",
+        context={"node": node_data, "current_version": _load_version()},
     )
 
 
@@ -890,11 +1025,10 @@ async def nodes_add(
             return HTMLResponse(
                 f'<p class="msg-err">Node name "{node_name}" is already in use. Choose a different name.</p>'
             )
-    ssh_key = _load_config().get("ssh_public_key", "")
     actor = getattr(request.state, "session_user", {}).get("u", "unknown")
     logger.info(f"Add node requested: name={node_name!r} ip={ip!r} role={role!r}")
     try:
-        job_id = run_onboarding(ip, password, node_name, role, ssh_key)
+        job_id = run_onboarding(ip, password, node_name, role)
     except Exception as exc:
         logger.error(f"Failed to start onboarding job: {exc}")
         database.log_audit(
@@ -1115,8 +1249,8 @@ _PER_PAGE = 50
 
 _KNOWN_AUDIT_ACTIONS = [
     "admin_created", "login", "login_failed", "logout",
-    "ssh_key_set", "node_add_started", "node_added",
-    "node_add_failed", "node_removed",
+    "ssh_key_set", "ssh_key_added", "ssh_key_deactivated", "ssh_key_reactivated",
+    "node_add_started", "node_added", "node_add_failed", "node_removed",
 ]
 
 
@@ -1179,6 +1313,118 @@ async def audit_page(
             "known_actions": _KNOWN_AUDIT_ACTIONS,
         },
     )
+
+
+# ── settings / ssh keys ────────────────────────────────────────────────────────
+
+@app.get("/settings/ssh-keys", response_class=HTMLResponse)
+async def settings_ssh_keys(request: Request) -> HTMLResponse:
+    if request.state.session_user.get("r") != "admin":
+        return RedirectResponse(url="/", status_code=302)
+    try:
+        keys = database.list_ssh_keys(active_only=False)
+    except Exception as exc:
+        logger.error(f"settings_ssh_keys: DB error: {exc}")
+        keys = []
+    for k in keys:
+        ts = k.get("added_at")
+        k["added_at_fmt"] = ts.strftime("%Y-%m-%d %H:%M UTC") if ts else "—"
+    return templates.TemplateResponse(
+        request=request,
+        name="ssh_keys.html",
+        context={"active": "settings", "keys": keys},
+    )
+
+
+@app.post("/settings/ssh-keys/add", response_class=HTMLResponse)
+async def settings_ssh_keys_add(
+    request: Request,
+    name: str = Form(...),
+    public_key: str = Form(...),
+) -> HTMLResponse:
+    if request.state.session_user.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+    label = name.strip()
+    k = public_key.strip()
+    if not label:
+        return HTMLResponse('<p class="msg-err">Key name is required.</p>')
+    if not k:
+        return HTMLResponse('<p class="msg-err">Please paste your SSH public key.</p>')
+    if not _SSH_KEY_PATTERN.match(k):
+        return HTMLResponse(
+            '<p class="msg-err">Invalid key format. '
+            'Key must start with ssh-ed25519, ssh-rsa, or ecdsa-. '
+            'Make sure you copied the PUBLIC key (.pub file).</p>'
+        )
+    actor = request.state.session_user.get("u", "unknown")
+    try:
+        record = database.add_ssh_key(name=label, public_key=k, added_by=actor)
+    except Exception as exc:
+        err = str(exc).lower()
+        if "unique" in err or "duplicate" in err:
+            return HTMLResponse('<p class="msg-err">This key is already registered.</p>')
+        return HTMLResponse(f'<p class="msg-err">Failed to save key: {escape(str(exc))}</p>')
+    database.log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="ssh_key_added", target=label,
+        details={"key_type": record["key_type"], "fingerprint": record["fingerprint"]},
+    )
+    response = HTMLResponse(content="", status_code=200)
+    response.headers["HX-Redirect"] = "/settings/ssh-keys"
+    return response
+
+
+@app.post("/settings/ssh-keys/{key_id}/deactivate", response_class=HTMLResponse)
+async def settings_ssh_key_deactivate(request: Request, key_id: int) -> HTMLResponse:
+    if request.state.session_user.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+    try:
+        active_count = database.count_active_ssh_keys()
+    except Exception as exc:
+        return HTMLResponse(f'<p class="msg-err">DB error: {escape(str(exc))}</p>')
+    if active_count <= 1:
+        return HTMLResponse(
+            '<p class="msg-err">Cannot deactivate the last active key. '
+            'Add a replacement key first.</p>'
+        )
+    try:
+        key = database.get_ssh_key(key_id)
+    except Exception:
+        key = None
+    if key is None:
+        return HTMLResponse('<p class="msg-err">Key not found.</p>', status_code=404)
+    database.deactivate_ssh_key(key_id)
+    actor = request.state.session_user.get("u", "unknown")
+    database.log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="ssh_key_deactivated", target=key["name"],
+        details={"key_id": key_id, "fingerprint": key["fingerprint"]},
+    )
+    response = HTMLResponse(content="", status_code=200)
+    response.headers["HX-Redirect"] = "/settings/ssh-keys"
+    return response
+
+
+@app.post("/settings/ssh-keys/{key_id}/reactivate", response_class=HTMLResponse)
+async def settings_ssh_key_reactivate(request: Request, key_id: int) -> HTMLResponse:
+    if request.state.session_user.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+    try:
+        key = database.get_ssh_key(key_id)
+    except Exception:
+        key = None
+    if key is None:
+        return HTMLResponse('<p class="msg-err">Key not found.</p>', status_code=404)
+    database.reactivate_ssh_key(key_id)
+    actor = request.state.session_user.get("u", "unknown")
+    database.log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="ssh_key_reactivated", target=key["name"],
+        details={"key_id": key_id, "fingerprint": key["fingerprint"]},
+    )
+    response = HTMLResponse(content="", status_code=200)
+    response.headers["HX-Redirect"] = "/settings/ssh-keys"
+    return response
 
 
 if __name__ == "__main__":

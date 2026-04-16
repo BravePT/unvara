@@ -1,0 +1,64 @@
+<div class="node-card {% if not node.reachable %}unreachable{% endif %}"
+     hx-get="/nodes/{{ node.name }}/card"
+     hx-trigger="every 10s"
+     hx-swap="outerHTML">
+
+  <div class="node-card-header">
+    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+      <span class="status-dot {% if node.reachable %}alive{% else %}unreachable{% endif %}"></span>
+      <a href="/nodes/{{ node.name }}" class="node-card-name">{{ node.name }}</a>
+      {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
+    </div>
+    <span class="role-badge">{{ node.role }}</span>
+  </div>
+
+  {% if node.reachable %}
+  <div class="node-card-metrics">
+
+    <div class="metric-row">
+      <span class="metric-label">CPU</span>
+      <span class="metric-value">{{ node.cpu_percent }}%</span>
+    </div>
+    <div class="progress">
+      <div class="progress-fill {% if node.cpu_percent >= 90 %}crit{% elif node.cpu_percent >= 70 %}warn{% endif %}"
+           style="width: {{ node.cpu_percent | min(100) }}%"></div>
+    </div>
+
+    <div class="metric-row">
+      <span class="metric-label">RAM</span>
+      <span class="metric-value">{{ node.ram.used_gb }} / {{ node.ram.total_gb }} GB</span>
+    </div>
+    <div class="progress">
+      <div class="progress-fill {% if node.ram.percent >= 90 %}crit{% elif node.ram.percent >= 70 %}warn{% endif %}"
+           style="width: {{ node.ram.percent | min(100) }}%"></div>
+    </div>
+
+    <div class="metric-row">
+      <span class="metric-label">Disk</span>
+      <span class="metric-value">{{ node.disk.used_gb }} / {{ node.disk.total_gb }} GB</span>
+    </div>
+    <div class="progress">
+      <div class="progress-fill {% if node.disk.percent >= 90 %}crit{% elif node.disk.percent >= 70 %}warn{% endif %}"
+           style="width: {{ node.disk.percent | min(100) }}%"></div>
+    </div>
+
+    <div class="node-card-uptime">↑ {{ node.uptime }}</div>
+
+    {% if node.version and node.version != "unknown" %}
+    <div class="node-version-row">
+      {% if node.version == current_version %}
+        <span class="node-version">v{{ node.version }}</span>
+      {% else %}
+        <span class="node-version outdated">v{{ node.version }} <span class="update-badge">⚠ Update available</span></span>
+      {% endif %}
+    </div>
+    {% endif %}
+
+  </div>
+  {% else %}
+  <div class="node-card-metrics node-card-unreachable-msg">
+    Node unreachable
+  </div>
+  {% endif %}
+
+</div>
