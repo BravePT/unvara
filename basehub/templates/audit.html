@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">Audit Log</div>
+  <div class="page-subtitle">All significant actions taken on this node. Last {{ total }} records.</div>
+</div>
+
+{# ── filters ────────────────────────────────────────────────── #}
+<form method="get" action="/audit" class="audit-filters">
+
+  <div class="audit-filter-group">
+    <label for="f-actor">Actor</label>
+    <input id="f-actor" name="actor" type="text" placeholder="e.g. admin"
+           value="{{ filters.actor or '' }}">
+  </div>
+
+  <div class="audit-filter-group">
+    <label for="f-action">Action</label>
+    <select id="f-action" name="action">
+      <option value="">All actions</option>
+      {% for a in known_actions %}
+        <option value="{{ a }}" {% if filters.action == a %}selected{% endif %}>{{ a }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="audit-filter-group">
+    <label for="f-since">Since (UTC)</label>
+    <input id="f-since" name="since" type="datetime-local"
+           value="{{ filters.since or '' }}">
+  </div>
+
+  <div class="audit-filter-group" style="justify-content: flex-end;">
+    <label style="visibility:hidden;">go</label>
+    <button type="submit" class="btn-primary" style="padding:6px 18px; font-size:12px;">Filter</button>
+  </div>
+
+  {% if filters.actor or filters.action or filters.since %}
+    <div class="audit-filter-group" style="justify-content: flex-end;">
+      <label style="visibility:hidden;">clear</label>
+      <a href="/audit" class="btn-cancel" style="font-size:12px;">Clear</a>
+    </div>
+  {% endif %}
+
+</form>
+
+{# ── table ──────────────────────────────────────────────────── #}
+<div class="audit-table-wrap">
+  {% if rows %}
+  <table class="audit-table">
+    <thead>
+      <tr>
+        <th>Timestamp</th>
+        <th>Actor</th>
+        <th>Action</th>
+        <th>Target</th>
+        <th>IP</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr class="{% if not row.success %}audit-fail{% endif %}">
+
+        {# timestamp #}
+        <td>
+          <span class="audit-cell audit-ts">{{ row.timestamp }}</span>
+        </td>
+
+        {# actor #}
+        <td>
+          <span class="audit-cell audit-actor">{{ row.actor }}</span>
+        </td>
+
+        {# action #}
+        <td>
+          <span class="audit-cell">
+            <span class="audit-action {% if not row.success %}fail{% endif %}">{{ row.action }}</span>
+          </span>
+        </td>
+
+        {# target #}
+        <td>
+          <span class="audit-cell audit-target">{{ row.target or '—' }}</span>
+        </td>
+
+        {# actor ip #}
+        <td>
+          <span class="audit-cell audit-ts">{{ row.actor_ip or '—' }}</span>
+        </td>
+
+        {# success + expandable details #}
+        <td>
+          <div class="audit-cell">
+            <span class="{% if row.success %}audit-ok{% else %}audit-fail-icon{% endif %}">
+              {{ '✓' if row.success else '✗' }}
+            </span>
+
+            {% if row.details %}
+            <div>
+              <button class="audit-details-toggle"
+                      onclick="(function(b){
+                        var p = b.parentNode.querySelector('pre');
+                        if (!p) return;
+                        if (p.style.display === 'none') { p.style.display = 'block'; b.textContent = '▲ hide'; }
+                        else { p.style.display = 'none'; b.textContent = '▼ details'; }
+                      })(this)">▼ details</button>
+              <pre class="audit-details-pre" style="display:none;">{{ row.details }}</pre>
+            </div>
+            {% endif %}
+          </div>
+        </td>
+
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {# ── pagination ────────────────────────────────────────────── #}
+  <div class="audit-pagination">
+    <span>
+      {{ offset + 1 }}–{{ (offset + per_page) if (offset + per_page) < total else total }} of {{ total }}
+    </span>
+    <div class="audit-pagination-links">
+      <a class="audit-page-link {% if offset == 0 %}disabled{% endif %}"
+         href="/audit?{{ prev_qs }}">← Prev</a>
+      <a class="audit-page-link {% if offset + per_page >= total %}disabled{% endif %}"
+         href="/audit?{{ next_qs }}">Next →</a>
+    </div>
+  </div>
+
+  {% else %}
+  <div class="empty" style="padding:32px;">No audit records match the current filters.</div>
+  {% endif %}
+</div>
+
+{% endblock %}

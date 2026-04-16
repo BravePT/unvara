@@ -272,6 +272,14 @@ def _async_client(target_ip: str, timeout: float) -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=timeout)
 
 
+def _request_ip(request: Request) -> str:
+    """Best-effort client IP — respects X-Forwarded-For for reverse-proxied deployments."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else ""
+
+
 def _remove_known_host(ip: str) -> None:
     """Remove the SSH host key for ip from the unvara user's known_hosts.
 
@@ -522,7 +530,7 @@ async def setup_page(request: Request):
 
 
 @app.post("/setup/ssh-key", response_class=HTMLResponse)
-async def setup_ssh_key(key: str = Form(...)) -> HTMLResponse:
+async def setup_ssh_key(request: Request, key: str = Form(...)) -> HTMLResponse:
     k = key.strip()
     if not k:
         return HTMLResponse(
@@ -535,6 +543,12 @@ async def setup_ssh_key(key: str = Form(...)) -> HTMLResponse:
             'Make sure you copied the PUBLIC key (.pub file).</p>',
         )
     _save_config({"ssh_public_key": k})
+    actor = getattr(request.state, "session_user", {}).get("u", "unknown")
+    key_type = k.split()[0]
+    database.log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="ssh_key_set", details={"key_type": key_type},
+    )
     return HTMLResponse(
         '<p class="msg-ok">✓ SSH key saved successfully.</p>'
         '<script>setTimeout(() => window.location = \'/\', 1500)</script>'
@@ -750,7 +764,7 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
 
 
 @app.delete("/nodes/{node_name}", response_class=HTMLResponse)
-async def node_delete(node_name: str) -> HTMLResponse:
+async def node_delete(request: Request, node_name: str) -> HTMLResponse:
     if not _NODE_NAME_PATTERN.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
 
@@ -810,6 +824,12 @@ async def node_delete(node_name: str) -> HTMLResponse:
     except Exception as exc:
         logger.warning(f"node_delete: config.json update failed for {node_name}: {exc}")
 
+    actor = getattr(request.state, "session_user", {}).get("u", "unknown")
+    database.log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="node_removed", target=node_name,
+        details={"ip": node.get("ip", "")},
+    )
     logger.info(f"node_delete: removed {node_name}")
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/nodes"
@@ -841,6 +861,7 @@ def _normalize_job(raw) -> dict | None:
 
 @app.post("/nodes/add", response_class=HTMLResponse)
 async def nodes_add(
+    request: Request,
     ip: str = Form(...),
     password: str = Form(...),
     node_name: str = Form(...),
@@ -870,12 +891,23 @@ async def nodes_add(
                 f'<p class="msg-err">Node name "{node_name}" is already in use. Choose a different name.</p>'
             )
     ssh_key = _load_config().get("ssh_public_key", "")
+    actor = getattr(request.state, "session_user", {}).get("u", "unknown")
     logger.info(f"Add node requested: name={node_name!r} ip={ip!r} role={role!r}")
     try:
         job_id = run_onboarding(ip, password, node_name, role, ssh_key)
     except Exception as exc:
         logger.error(f"Failed to start onboarding job: {exc}")
+        database.log_audit(
+            actor=actor, actor_ip=_request_ip(request),
+            action="node_add_started", target=node_name,
+            details={"ip": ip, "role": role, "error": str(exc)}, success=False,
+        )
         return HTMLResponse(f'<p class="msg-err">Failed to start onboarding: {exc}</p>')
+    database.log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="node_add_started", target=node_name,
+        details={"ip": ip, "role": role, "job_id": job_id},
+    )
     return HTMLResponse(
         f'<div id="onboarding-progress"'
         f' hx-get="/nodes/job/{job_id}/progress"'
@@ -1017,6 +1049,10 @@ async def login_post(
             logger.error(f"login_post: failed to create admin user: {exc}")
             return _render_login("Failed to create account. Check the database.", True, 500)
         logger.info(f"login_post: admin account created for {username!r}")
+        database.log_audit(
+            actor=username, actor_ip=_request_ip(request),
+            action="admin_created", target=username, details={"role": "admin"},
+        )
         response = RedirectResponse(url="/", status_code=303)
         _set_session_cookie(response, username, "admin")
         return response
@@ -1029,6 +1065,10 @@ async def login_post(
         logger.error(f"login_post: DB error fetching user: {exc}")
 
     if user is None or not bcrypt.checkpw(password.encode(), user["password_hash"].encode()):
+        database.log_audit(
+            actor=username, actor_ip=_request_ip(request),
+            action="login_failed", target=username, success=False,
+        )
         return _render_login("Invalid username or password.", False, 401)
 
     try:
@@ -1037,13 +1077,20 @@ async def login_post(
         pass
 
     logger.info(f"login_post: user {username!r} authenticated")
+    database.log_audit(
+        actor=username, actor_ip=_request_ip(request),
+        action="login", target=username, details={"role": user["role"]},
+    )
     response = RedirectResponse(url="/", status_code=303)
     _set_session_cookie(response, username, user["role"])
     return response
 
 
 @app.post("/logout")
-async def logout() -> RedirectResponse:
+async def logout(request: Request) -> RedirectResponse:
+    session = _get_session(request)
+    actor = session.get("u", "unknown") if session else "unknown"
+    database.log_audit(actor=actor, actor_ip=_request_ip(request), action="logout")
     response = RedirectResponse(url="/login", status_code=303)
     response.delete_cookie(_SESSION_COOKIE)
     return response
@@ -1061,6 +1108,77 @@ async def nodes_job_log(job_id: str) -> HTMLResponse:
         return HTMLResponse('<pre class="job-log">Log file not found.</pre>', status_code=404)
     content = log_path.read_text(errors="replace")
     return HTMLResponse(f'<pre class="job-log">{escape(content)}</pre>')
+
+
+_PER_PAGE = 50
+
+
+_KNOWN_AUDIT_ACTIONS = [
+    "admin_created", "login", "login_failed", "logout",
+    "ssh_key_set", "node_add_started", "node_added",
+    "node_add_failed", "node_removed",
+]
+
+
+@app.get("/audit", response_class=HTMLResponse)
+async def audit_page(
+    request: Request,
+    page: int = 1,
+    actor: str = "",
+    action: str = "",
+    since: str = "",
+) -> HTMLResponse:
+    session = request.state.session_user
+    if session.get("r") != "admin":
+        return RedirectResponse(url="/", status_code=302)
+
+    page = max(1, page)
+    offset = (page - 1) * _PER_PAGE
+
+    try:
+        rows, total = database.get_audit_log(
+            limit=_PER_PAGE,
+            offset=offset,
+            actor=actor or None,
+            action=action or None,
+            since=since or None,
+        )
+    except Exception as exc:
+        logger.error(f"audit_page: DB error: {exc}")
+        rows, total = [], 0
+
+    # Normalise rows for the template
+    for row in rows:
+        ts = row.get("timestamp")
+        row["timestamp"] = ts.strftime("%Y-%m-%d %H:%M:%S") if ts else "—"
+        row["details"] = json.dumps(row["details"], indent=2) if row.get("details") else ""
+
+    # Build query strings for pagination, preserving active filters
+    def _qs(p: int) -> str:
+        parts = [f"page={p}"]
+        if actor:
+            parts.append(f"actor={actor}")
+        if action:
+            parts.append(f"action={action}")
+        if since:
+            parts.append(f"since={since}")
+        return "&".join(parts)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="audit.html",
+        context={
+            "active":        "audit",
+            "rows":          rows,
+            "total":         total,
+            "offset":        offset,
+            "per_page":      _PER_PAGE,
+            "prev_qs":       _qs(max(1, page - 1)),
+            "next_qs":       _qs(page + 1),
+            "filters":       {"actor": actor, "action": action, "since": since},
+            "known_actions": _KNOWN_AUDIT_ACTIONS,
+        },
+    )
 
 
 if __name__ == "__main__":

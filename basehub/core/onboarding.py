@@ -199,6 +199,12 @@ def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
                     _db.register_node(job.node_name, job.node_ip, job.node_role)
                 except Exception as exc:
                     logger.warning(f"[{job.job_id}] DB register failed: {exc}")
+            _db.log_audit(
+                actor="system", actor_ip=None,
+                action="node_added", target=job.node_name,
+                details={"ip": job.node_ip, "role": job.node_role,
+                         "wg_ip": job.wg_ip, "job_id": job.job_id},
+            )
         else:
             job.status = "failed"
             last_err = _last_error(job)
@@ -208,6 +214,13 @@ def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
             )
             # Clean up the host key so re-onboarding the same IP won't hit a known_hosts conflict
             _remove_known_host(job.node_ip)
+            _db.log_audit(
+                actor="system", actor_ip=None,
+                action="node_add_failed", target=job.node_name,
+                details={"ip": job.node_ip, "role": job.node_role,
+                         "job_id": job.job_id, "error": job.error},
+                success=False,
+            )
             if _DB_AVAILABLE:
                 try:
                     _db.update_job_status(job.job_id, "failed", job.error)

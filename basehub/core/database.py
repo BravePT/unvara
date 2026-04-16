@@ -1,5 +1,6 @@
 """Database connection and schema management for BaseHub."""
 
+import json
 import logging
 import uuid
 from pathlib import Path
@@ -113,6 +114,18 @@ def init_db() -> None:
                     role          TEXT NOT NULL DEFAULT 'admin',
                     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
                     last_login    TIMESTAMPTZ
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id         SERIAL PRIMARY KEY,
+                    timestamp  TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    actor      VARCHAR(64)  NOT NULL DEFAULT 'system',
+                    actor_ip   VARCHAR(45),
+                    action     VARCHAR(64)  NOT NULL,
+                    target     VARCHAR(128),
+                    details    JSONB,
+                    success    BOOLEAN      NOT NULL DEFAULT true
                 )
             """)
         conn.commit()
@@ -404,3 +417,86 @@ def get_job(job_id: str) -> dict | None:
             """, (job_id,))
             job["steps"] = [dict(r) for r in cur.fetchall()]
             return job
+
+
+# ── audit log ──────────────────────────────────────────────────────────────────
+
+def log_audit(
+    actor: str,
+    actor_ip: str | None,
+    action: str,
+    target: str | None = None,
+    details: dict | None = None,
+    success: bool = True,
+) -> None:
+    """Insert a row into audit_log.
+
+    Never raises — audit failures are logged as warnings and swallowed so
+    they cannot break the calling route.
+    """
+    try:
+        details_val = json.dumps(details) if details is not None else None
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO audit_log (actor, actor_ip, action, target, details, success)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        (actor or "system")[:64],
+                        (actor_ip or None) and actor_ip[:45],
+                        action[:64],
+                        target[:128] if target else None,
+                        details_val,
+                        success,
+                    ),
+                )
+            conn.commit()
+    except Exception as exc:
+        logger.warning(f"log_audit failed ({action!r}): {exc}")
+
+
+def get_audit_log(
+    limit: int = 50,
+    offset: int = 0,
+    actor: str | None = None,
+    action: str | None = None,
+    since: str | None = None,
+) -> tuple[list[dict], int]:
+    """Return (rows, total_count) from audit_log, newest first.
+
+    Optional filters: actor (exact), action (exact), since (ISO date string).
+    """
+    conditions: list[str] = []
+    params: list = []
+
+    if actor:
+        conditions.append("actor = %s")
+        params.append(actor)
+    if action:
+        conditions.append("action = %s")
+        params.append(action)
+    if since:
+        conditions.append("timestamp >= %s::timestamptz")
+        params.append(since)
+
+    where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(f"SELECT COUNT(*) AS total FROM audit_log {where}", params)
+            total: int = cur.fetchone()["total"]
+
+            cur.execute(
+                f"""
+                SELECT id, timestamp, actor, actor_ip, action, target, details, success
+                FROM audit_log {where}
+                ORDER BY timestamp DESC
+                LIMIT %s OFFSET %s
+                """,
+                params + [limit, offset],
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+
+    return rows, total
