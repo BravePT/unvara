@@ -114,7 +114,7 @@ def _set_session_cookie(response, username: str, role: str) -> None:
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    _OPEN_PATHS = frozenset({"/login", "/health"})
+    _OPEN_PATHS = frozenset({"/login", "/health", "/node"})
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
