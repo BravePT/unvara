@@ -35,15 +35,31 @@ def _connect():
 
 # ── schema ─────────────────────────────────────────────────────────────────────
 
-def _derive_wg_ip(node_id: int, role: str) -> str:
-    """Derive a WireGuard VPN IP from node_id and role."""
+def _role_subnet(role: str) -> str:
     if role == "database":
-        subnet = "10.99.2"
-    elif role == "backup":
-        subnet = "10.99.3"
-    else:  # compute, basehub, unknown
-        subnet = "10.99.0"
-    return f"{subnet}.{node_id}"
+        return "10.99.2"
+    if role == "backup":
+        return "10.99.3"
+    return "10.99.0"  # compute, basehub, unknown
+
+
+def _find_free_wg_ip(role: str, cur) -> str:
+    """Return the lowest unused WireGuard IP in the role subnet.
+
+    Starts at .2 — .1 is reserved for BaseHub 1.
+    Raises RuntimeError if the /24 is exhausted (unlikely in practice).
+    """
+    subnet = _role_subnet(role)
+    cur.execute(
+        "SELECT wg_ip FROM nodes WHERE wg_ip IS NOT NULL AND wg_ip LIKE %s",
+        (f"{subnet}.%",),
+    )
+    used = {row[0] for row in cur.fetchall()}
+    for i in range(2, 255):
+        candidate = f"{subnet}.{i}"
+        if candidate not in used:
+            return candidate
+    raise RuntimeError(f"No free WireGuard IPs in {subnet}.0/24")
 
 
 def init_db() -> None:
@@ -178,7 +194,8 @@ def assign_node_identity(name: str, ip: str, role: str) -> dict:
             if existing_wg_ip:
                 conn.commit()
                 return {"node_id": node_id, "wg_ip": existing_wg_ip}
-            wg_ip = _derive_wg_ip(node_id, role)
+            # Scan for the lowest free IP so deleted nodes' addresses are reused.
+            wg_ip = _find_free_wg_ip(role, cur)
             cur.execute("UPDATE nodes SET wg_ip = %s WHERE id = %s", (wg_ip, node_id))
         conn.commit()
     return {"node_id": node_id, "wg_ip": wg_ip}

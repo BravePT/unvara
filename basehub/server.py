@@ -46,6 +46,7 @@ SESSION_CONF    = Path("/opt/unvara/data/auth.conf")
 WG_DIR          = Path("/opt/unvara/data/wg")
 WG_PUB_KEY      = WG_DIR / "public.key"
 WG_CONF         = Path("/etc/wireguard/wg0.conf")
+_KNOWN_HOSTS    = Path("/opt/unvara/home/.ssh/known_hosts")
 WG_PORT         = 51820
 _SESSION_COOKIE = "unvara_session"
 _SESSION_MAX_AGE = 86400 * 7  # 7 days
@@ -129,6 +130,56 @@ class AuthMiddleware(BaseHTTPMiddleware):
 app.add_middleware(AuthMiddleware)
 
 
+async def _cleanup_stale_wg_peers() -> None:
+    """Remove WireGuard peers whose pubkey is not in the DB.
+
+    Runs at startup to clear entries left behind by failed or rolled-back
+    onboarding jobs. Logs warnings but never raises.
+    """
+    try:
+        db_keys = {p["wg_public_key"] for p in database.get_wg_peers()}
+    except Exception as exc:
+        logger.warning(f"wg_cleanup: cannot read DB peers: {exc}")
+        return
+
+    try:
+        result = await asyncio.to_thread(
+            subprocess.run,
+            ["sudo", "/usr/bin/wg", "show", "wg0", "peers"],
+            capture_output=True, text=True, check=False,
+        )
+        if result.returncode != 0:
+            # wg0 may not be running in dev — not an error worth logging loudly
+            logger.debug(f"wg_cleanup: wg show wg0 peers exited {result.returncode}")
+            return
+        live_keys = [ln.strip() for ln in result.stdout.splitlines() if ln.strip()]
+    except Exception as exc:
+        logger.warning(f"wg_cleanup: wg show failed: {exc}")
+        return
+
+    stale = [k for k in live_keys if k not in db_keys]
+    for pubkey in stale:
+        try:
+            await asyncio.to_thread(
+                subprocess.run,
+                ["sudo", "/usr/bin/wg", "set", "wg0", "peer", pubkey, "remove"],
+                capture_output=True, check=False,
+            )
+            logger.info(f"wg_cleanup: removed stale peer {pubkey[:20]}…")
+        except Exception as exc:
+            logger.warning(f"wg_cleanup: failed to remove peer {pubkey[:20]}…: {exc}")
+
+    if stale:
+        try:
+            await asyncio.to_thread(
+                subprocess.run,
+                ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
+                capture_output=True, check=False,
+            )
+        except Exception as exc:
+            logger.warning(f"wg_cleanup: wg-quick save failed: {exc}")
+
+
 @app.on_event("startup")
 async def startup() -> None:
     try:
@@ -147,6 +198,7 @@ async def startup() -> None:
         )
     except Exception as exc:
         logger.warning(f"Local node registration skipped: {exc}")
+    await _cleanup_stale_wg_peers()
 
 
 # ── response models ────────────────────────────────────────────────────────────
@@ -200,6 +252,28 @@ _SSH_KEY_PATTERN = re.compile(
     r"|sk-ssh-\S+|sk-ecdsa-sha2-nistp256@openssh\.com)"
     r"\s+[A-Za-z0-9+/]{40,}=*(\s+\S+)?$"
 )
+
+
+def _remove_known_host(ip: str) -> None:
+    """Remove the SSH host key for ip from the unvara user's known_hosts.
+
+    Logs a warning but does not raise if the key is absent or the file missing.
+    The server runs as the unvara user, so no sudo is needed.
+    """
+    if not ip:
+        return
+    try:
+        result = subprocess.run(
+            ["ssh-keygen", "-f", str(_KNOWN_HOSTS), "-R", ip],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            logger.info(f"_remove_known_host: removed entry for {ip}")
+        else:
+            logger.warning(f"_remove_known_host: ssh-keygen -R {ip}: {result.stderr.strip()}")
+    except Exception as exc:
+        logger.warning(f"_remove_known_host: failed for {ip}: {exc}")
 
 
 def _load_config() -> dict:
@@ -675,7 +749,7 @@ async def node_delete(node_name: str) -> HTMLResponse:
         raw = next((n for n in config.get("known_nodes", []) if n.get("name") == node_name), None)
         if raw is None:
             return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
-        node = {"name": node_name, "status": "unknown"}
+        node = {"name": node_name, "ip": raw.get("ip", ""), "status": "unknown"}
 
     if node.get("status") == "alive":
         return HTMLResponse(
@@ -702,6 +776,9 @@ async def node_delete(node_name: str) -> HTMLResponse:
             logger.info(f"node_delete: WireGuard peer removed for {node_name}")
         except Exception as exc:
             logger.warning(f"node_delete: WireGuard peer removal failed for {node_name}: {exc}")
+
+    # Remove SSH host key so re-onboarding the same IP works cleanly
+    await asyncio.to_thread(_remove_known_host, node.get("ip", ""))
 
     # Remove from database
     try:

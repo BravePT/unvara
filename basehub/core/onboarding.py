@@ -24,6 +24,7 @@ except Exception:
 
 CONFIG_PATH   = Path("/opt/unvara/config.json")
 PLAYBOOK_PATH = Path("/opt/unvara/ansible/playbooks/onboard_node.yml")
+_KNOWN_HOSTS  = Path("/opt/unvara/home/.ssh/known_hosts")
 
 JobStatus  = Literal["pending", "running", "success", "failed"]
 StepStatus = Literal["pending", "running", "ok", "changed", "failed", "skipped"]
@@ -205,6 +206,8 @@ def _run_job(job: OnboardingJob, password: str, ssh_key: str) -> None:
             logger.error(
                 f"[{job.job_id}] Onboarding failed: {job.node_name} ({job.node_ip}) — {job.error}"
             )
+            # Clean up the host key so re-onboarding the same IP won't hit a known_hosts conflict
+            _remove_known_host(job.node_ip)
             if _DB_AVAILABLE:
                 try:
                     _db.update_job_status(job.job_id, "failed", job.error)
@@ -248,7 +251,7 @@ def _write_inventory(ip: str, password: str) -> str:
             f"    {ip}:\n"
             f"      ansible_user: root\n"
             f"      ansible_password: {json.dumps(password)}\n"
-            f"      ansible_ssh_common_args: '-o StrictHostKeyChecking=no'\n"
+            f"      ansible_ssh_common_args: '-o StrictHostKeyChecking=accept-new'\n"
         )
         with os.fdopen(fd, "w") as f:
             f.write(content)
@@ -383,6 +386,24 @@ def _read_auth_token() -> str:
     except OSError:
         pass
     return ""
+
+
+def _remove_known_host(ip: str) -> None:
+    """Remove the SSH host key for ip from known_hosts so retrying onboarding works cleanly."""
+    if not ip:
+        return
+    try:
+        result = subprocess.run(
+            ["ssh-keygen", "-f", str(_KNOWN_HOSTS), "-R", ip],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            logger.info(f"Removed known_hosts entry for {ip}")
+        else:
+            logger.warning(f"ssh-keygen -R {ip}: {result.stderr.strip()}")
+    except Exception as exc:
+        logger.warning(f"Failed to remove known_hosts entry for {ip}: {exc}")
 
 
 def _save_config(config: dict) -> None:

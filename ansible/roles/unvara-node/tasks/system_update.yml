@@ -1,4 +1,12 @@
 ---
+- name: Wait for apt lock to be released
+  ansible.builtin.shell: |
+    while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do
+      sleep 5
+    done
+  changed_when: false
+  timeout: 300
+
 - name: Update apt cache
   ansible.builtin.apt:
     update_cache: true
@@ -8,3 +16,7 @@
   ansible.builtin.apt:
     upgrade: dist
     autoremove: true
+  register: apt_upgrade
+  retries: 10
+  delay: 15
+  until: apt_upgrade is success

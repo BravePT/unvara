@@ -8,8 +8,8 @@
   <div style="display:flex; align-items:center; gap:12px; margin-top:10px;">
     <h1 class="page-title">{{ node.name }}</h1>
     <span class="role-badge">{{ node.role }}</span>
-    <span class="status-dot {{ node.status }}"></span>
-    <span class="status-{{ node.status }}">{{ node.status }}</span>
+    <span class="status-dot {{ 'alive' if reachable else 'unreachable' }}"></span>
+    <span class="status-{{ 'alive' if reachable else 'unreachable' }}">{{ 'alive' if reachable else 'unreachable' }}</span>
   </div>
 </div>
 
@@ -115,7 +115,7 @@
   </div>
 </div>
 
-{% if node.status != 'alive' %}
+{% if not reachable %}
 <div class="remove-node-section">
   <p class="remove-warning">
     ⚠ This node is unreachable.
