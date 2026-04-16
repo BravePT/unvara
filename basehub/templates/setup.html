@@ -69,35 +69,36 @@
   </div>
 
   <script>
-    const VALID_TYPES = [
+    const VALID_EXACT_TYPES = [
       "ssh-ed25519",
       "ssh-rsa",
       "ecdsa-sha2-nistp256",
       "ecdsa-sha2-nistp384",
       "ecdsa-sha2-nistp521",
-      "sk-ssh-ed25519@openssh.com",
       "sk-ecdsa-sha2-nistp256@openssh.com",
     ];
 
+    function isValidKeyType(type) {
+      return VALID_EXACT_TYPES.includes(type) || type.startsWith("sk-ssh-");
+    }
+
+    function isValidKey(val) {
+      const parts = val.split(/\s+/);
+      return (
+        parts.length >= 2 &&
+        isValidKeyType(parts[0]) &&
+        /^[A-Za-z0-9+/]{40,}={0,2}$/.test(parts[1])
+      );
+    }
+
     function checkKey(el) {
       const btn = document.getElementById("submit-btn");
-      const val = el.value.trim();
-      const parts = val.split(/\s+/);
-      const valid =
-        parts.length >= 2 &&
-        VALID_TYPES.includes(parts[0]) &&
-        /^[A-Za-z0-9+/]{40,}={0,2}$/.test(parts[1]);
-      btn.disabled = !valid;
+      btn.disabled = !isValidKey(el.value.trim());
     }
 
     function validateKey() {
       const val = document.getElementById("key").value.trim();
-      const parts = val.split(/\s+/);
-      const valid =
-        parts.length >= 2 &&
-        VALID_TYPES.includes(parts[0]) &&
-        /^[A-Za-z0-9+/]{40,}={0,2}$/.test(parts[1]);
-      if (!valid) {
+      if (!isValidKey(val)) {
         document.getElementById("setup-result").innerHTML =
           '<p class="msg-err">That doesn\'t look like a valid SSH public key.</p>';
         return false;

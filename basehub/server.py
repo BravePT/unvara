@@ -197,7 +197,7 @@ class NodeInfo(BaseModel):
 
 _SSH_KEY_PATTERN = re.compile(
     r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521"
-    r"|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)"
+    r"|sk-ssh-\S+|sk-ecdsa-sha2-nistp256@openssh\.com)"
     r"\s+[A-Za-z0-9+/]{40,}=*(\s+\S+)?$"
 )
 
@@ -490,20 +490,42 @@ async def nodes_check_name(name: str) -> dict:
 
 @app.get("/nodes", response_class=HTMLResponse)
 async def nodes_page(request: Request) -> HTMLResponse:
+    # DB first (provides wg_ip so heartbeat uses the WireGuard tunnel),
+    # config.json fills any gaps for nodes not yet registered in the DB.
+    seen_names: set[str] = set()
+    node_records: list[dict] = []
+    try:
+        for n in database.get_nodes():
+            if n.get("ip"):
+                node_records.append({
+                    "name":  n["name"],
+                    "ip":    n["ip"],
+                    "role":  n.get("role", "compute"),
+                    "wg_ip": n.get("wg_ip") or "",
+                })
+                seen_names.add(n["name"])
+    except Exception:
+        pass
     config = _load_config()
-    known = config.get("known_nodes", [])
-    node_records = [n for n in known if n.get("ip")]
+    for n in config.get("known_nodes", []):
+        if n.get("name") not in seen_names and n.get("ip"):
+            node_records.append({
+                "name":  n.get("name", ""),
+                "ip":    n.get("ip", ""),
+                "role":  n.get("role", "compute"),
+                "wg_ip": n.get("wg_ip") or "",
+            })
     statuses: dict[str, str] = {}
     if node_records:
         statuses = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
     nodes = [
         {
-            "name": n.get("name", ""),
-            "ip": n.get("ip", ""),
-            "role": n.get("role", "compute"),
-            "status": statuses.get(n.get("ip", ""), "unreachable"),
+            "name":   n["name"],
+            "ip":     n["ip"],
+            "role":   n["role"],
+            "status": statuses.get(n["ip"], "unreachable"),
         }
-        for n in known
+        for n in node_records
     ]
     return templates.TemplateResponse(
         request=request,
@@ -514,21 +536,42 @@ async def nodes_page(request: Request) -> HTMLResponse:
 
 @app.get("/nodes/table", response_class=HTMLResponse)
 async def nodes_table(request: Request) -> HTMLResponse:
+    # DB first (provides wg_ip so heartbeat uses the WireGuard tunnel),
+    # config.json fills any gaps for nodes not yet registered in the DB.
+    seen_names: set[str] = set()
+    node_records: list[dict] = []
+    try:
+        for n in database.get_nodes():
+            if n.get("ip"):
+                node_records.append({
+                    "name":  n["name"],
+                    "ip":    n["ip"],
+                    "role":  n.get("role", "compute"),
+                    "wg_ip": n.get("wg_ip") or "",
+                })
+                seen_names.add(n["name"])
+    except Exception:
+        pass
     config = _load_config()
-    known = config.get("known_nodes", [])
-    ips = [n["ip"] for n in known if n.get("ip")]
+    for n in config.get("known_nodes", []):
+        if n.get("name") not in seen_names and n.get("ip"):
+            node_records.append({
+                "name":  n.get("name", ""),
+                "ip":    n.get("ip", ""),
+                "role":  n.get("role", "compute"),
+                "wg_ip": n.get("wg_ip") or "",
+            })
     statuses: dict[str, str] = {}
-    node_records = [n for n in known if n.get("ip")]
     if node_records:
         statuses = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
     nodes = [
         {
-            "name": n.get("name", ""),
-            "ip": n.get("ip", ""),
-            "role": n.get("role", "compute"),
-            "status": statuses.get(n.get("ip", ""), "unreachable"),
+            "name":   n["name"],
+            "ip":     n["ip"],
+            "role":   n["role"],
+            "status": statuses.get(n["ip"], "unreachable"),
         }
-        for n in known
+        for n in node_records
     ]
     return templates.TemplateResponse(
         request=request,
