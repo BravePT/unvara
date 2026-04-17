@@ -183,6 +183,13 @@ class HMACMiddleware(BaseHTTPMiddleware):
         if path not in SIGNED_PATHS:
             return await call_next(request)
 
+        # Loopback is trusted — self-to-self requests (update.sh health
+        # checks, systemd probes, in-process diagnostics) never carry HMAC
+        # headers. localhost is already an OS-level trust boundary.
+        client_host = request.client.host if request.client else ""
+        if client_host in ("127.0.0.1", "::1", "localhost"):
+            return await call_next(request)
+
         cfg = _load_config()
         enforce = bool(cfg.get("hmac_enforce", False))
 
