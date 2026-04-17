@@ -406,6 +406,29 @@ async def startup() -> None:
                 hmac_auth.save_my_secret(peer_map[my_name])
     except Exception as exc:
         logger.warning(f"HMAC migration skipped: {exc}")
+    # Ansible version check — ansible-core 2.16+ is required for Python 3.12
+    # targets (Ubuntu 24.04). Older apt-installed versions break on Gathering
+    # Facts with ModuleNotFoundError: ansible.module_utils.six.moves.
+    try:
+        result = subprocess.run(
+            ["/opt/unvara/venv/bin/ansible-playbook", "--version"],
+            capture_output=True, text=True, timeout=5,
+        )
+        first_line = result.stdout.splitlines()[0] if result.stdout else ""
+        if "core 2.1" in first_line or "core 2.2" in first_line:
+            logger.info(f"Ansible: {first_line.strip()}")
+        else:
+            logger.warning(
+                f"Ansible version may be too old for modern targets: "
+                f"{first_line.strip() or 'unknown'}. Run update.sh to upgrade."
+            )
+    except FileNotFoundError:
+        logger.warning(
+            "Ansible not found at /opt/unvara/venv/bin/ansible-playbook. "
+            "Run update.sh or reinstall."
+        )
+    except Exception as exc:
+        logger.warning(f"Could not check Ansible version: {exc}")
     await _cleanup_stale_wg_peers()
 
 

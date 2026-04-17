@@ -52,6 +52,13 @@ update_local() {
     cp "${REPO_DIR}/VERSION"          "${INSTALL_DIR}/VERSION"
     cp "${REPO_DIR}/requirements.txt" "${INSTALL_DIR}/requirements.txt"
 
+    # ── migrate apt ansible to venv (one-time, idempotent) ─────────────
+    if dpkg -l | grep -E '^ii\s+ansible(-core)?\s' > /dev/null 2>&1; then
+        step "Removing obsolete apt-installed Ansible..."
+        apt-get remove -y ansible ansible-core 2>/dev/null || true
+        ok "apt Ansible removed; venv version will be used"
+    fi
+
     step "Installing/upgrading Python dependencies..."
     "${INSTALL_DIR}/venv/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
     ok "Dependencies up to date"

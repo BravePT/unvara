@@ -26,10 +26,11 @@ try:
 except Exception:
     _DB_AVAILABLE = False
 
-CONFIG_PATH   = Path("/opt/unvara/config.json")
-PLAYBOOK_PATH = Path("/opt/unvara/ansible/playbooks/onboard_node.yml")
-_KNOWN_HOSTS  = Path("/opt/unvara/home/.ssh/known_hosts")
-BASEHUB_PORT  = 7700
+CONFIG_PATH      = Path("/opt/unvara/config.json")
+PLAYBOOK_PATH    = Path("/opt/unvara/ansible/playbooks/onboard_node.yml")
+_KNOWN_HOSTS     = Path("/opt/unvara/home/.ssh/known_hosts")
+BASEHUB_PORT     = 7700
+ANSIBLE_PLAYBOOK = "/opt/unvara/venv/bin/ansible-playbook"
 
 JobStatus  = Literal["pending", "running", "success", "failed"]
 StepStatus = Literal["pending", "running", "ok", "changed", "failed", "skipped"]
@@ -202,7 +203,7 @@ def _run_job(job: OnboardingJob, password: str) -> None:
 
         new_node_secret = peer_map.get(job.node_name, "")
         cmd = [
-            "ansible-playbook",
+            ANSIBLE_PLAYBOOK,
             "-v",
             str(PLAYBOOK_PATH),
             "-i", inv_path,

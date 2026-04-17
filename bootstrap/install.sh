@@ -242,9 +242,20 @@ setup_venv() {
 # ── tools ──────────────────────────────────────────────────────────────────────
 
 install_tools() {
-    step "Installing Ansible and sshpass..."
-    apt-get install -y ansible sshpass -qq
-    ok "Ansible and sshpass installed — $(ansible --version | head -1)"
+    step "Removing any apt-installed Ansible (will use venv version)..."
+    apt-get remove -y ansible ansible-core 2>/dev/null || true
+    ok "apt Ansible removed (if any)"
+
+    step "Installing sshpass..."
+    apt-get install -y sshpass -qq
+    ok "sshpass installed"
+
+    step "Verifying Ansible installation..."
+    if ! "${BASEHUB_INSTALL_DIR}/venv/bin/ansible-playbook" --version > /dev/null 2>&1; then
+        error "Ansible not installed correctly in venv"
+        exit 1
+    fi
+    ok "Ansible $(${BASEHUB_INSTALL_DIR}/venv/bin/ansible --version | head -1 | awk '{print $2}' | tr -d '[]') ready"
 }
 
 # ── postgresql ─────────────────────────────────────────────────────────────────

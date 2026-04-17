@@ -1,3 +1,4 @@
+ansible>=9,<10
 bcrypt==4.2.1
 fastapi==0.135.3
 httpx==0.28.1
