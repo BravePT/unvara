@@ -25,14 +25,19 @@ if not Path("core/heartbeat.py").exists():
 import psutil
 import uvicorn
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from core.heartbeat import check_nodes
 from core import database
-from core.onboarding import run_onboarding, get_job as get_onboarding_job
+from core import hmac_auth
+from core.onboarding import (
+    run_onboarding,
+    get_job as get_onboarding_job,
+    _push_peer_secrets as _push_peer_secrets_to_peers,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +123,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if path in self._OPEN_PATHS or path.startswith("/static") or path.startswith("/api/wg/"):
+        if (path in self._OPEN_PATHS
+                or path.startswith("/static")
+                or path.startswith("/api/wg/")
+                or path.startswith("/api/cluster/")):
             return await call_next(request)
         session = _get_session(request)
         if session is None:
@@ -127,7 +135,138 @@ class AuthMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+# Inter-node endpoints that must carry an HMAC signature.
+SIGNED_PATHS = frozenset({
+    "/node",
+    "/health",
+    "/api/wg/peers",
+    "/api/cluster/secrets/sync",
+})
+
+# Rate-limit hmac_violation audit entries: at most one per (sender, path) per minute.
+_HMAC_VIOLATION_LAST: dict[tuple[str, str], float] = {}
+_HMAC_VIOLATION_WINDOW = 60.0
+
+
+def _record_hmac_violation(
+    sender: str | None, path: str, reason: str, request: Request
+) -> None:
+    """Log an audit row for a failed signature, rate-limited per (sender, path)."""
+    key = (sender or "?", path)
+    now = time.time()
+    last = _HMAC_VIOLATION_LAST.get(key, 0.0)
+    if now - last < _HMAC_VIOLATION_WINDOW:
+        return
+    _HMAC_VIOLATION_LAST[key] = now
+    try:
+        database.log_audit(
+            actor=sender or "unknown",
+            actor_ip=_request_ip(request),
+            action="hmac_violation",
+            target=path,
+            details={"reason": reason},
+            success=False,
+        )
+    except Exception as exc:
+        logger.warning(f"hmac_violation audit failed: {exc}")
+
+
+class HMACMiddleware(BaseHTTPMiddleware):
+    """Verify HMAC signatures on inter-node endpoints.
+
+    Warn-only by default. When config.json sets ``hmac_enforce: true`` the
+    middleware rejects unsigned or invalid requests with HTTP 401.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if path not in SIGNED_PATHS:
+            return await call_next(request)
+
+        cfg = _load_config()
+        enforce = bool(cfg.get("hmac_enforce", False))
+
+        sender = request.headers.get(hmac_auth.NODE_HEADER)
+        ts_raw = request.headers.get(hmac_auth.TIMESTAMP_HEADER)
+        sig    = request.headers.get(hmac_auth.SIGNATURE_HEADER)
+
+        peer_host = request.client.host if request.client else "?"
+
+        if not (sender and ts_raw and sig):
+            reason = "unsigned request"
+            msg = f"{reason} to {path} from {peer_host}"
+            _record_hmac_violation(sender, path, reason, request)
+            if enforce:
+                logger.warning(f"[HMAC] REJECTED — {msg}")
+                return JSONResponse({"error": "unsigned request"}, status_code=401)
+            logger.warning(f"[HMAC] WARN-ONLY — {msg}")
+            return await call_next(request)
+
+        try:
+            timestamp = int(ts_raw)
+        except ValueError:
+            reason = "malformed timestamp"
+            _record_hmac_violation(sender, path, reason, request)
+            logger.warning(f"[HMAC] {reason} from {sender}")
+            if enforce:
+                return JSONResponse({"error": "bad timestamp"}, status_code=401)
+            return await call_next(request)
+
+        peers = hmac_auth.load_peer_secrets()
+        sender_secret = peers.get(sender)
+        if not sender_secret:
+            reason = f"unknown sender {sender!r}"
+            msg = f"{reason} in signed request to {path}"
+            _record_hmac_violation(sender, path, reason, request)
+            if enforce:
+                logger.warning(f"[HMAC] REJECTED — {msg}")
+                return JSONResponse({"error": "unknown sender"}, status_code=401)
+            logger.warning(f"[HMAC] WARN-ONLY — {msg}")
+            return await call_next(request)
+
+        body = await request.body()
+        ok, reason = hmac_auth.verify_signature(
+            sender_secret, timestamp, request.method, path, body, sig
+        )
+        if not ok:
+            msg = f"signature verification failed from {sender}: {reason}"
+            _record_hmac_violation(sender, path, reason, request)
+            if enforce:
+                logger.warning(f"[HMAC] REJECTED — {msg}")
+                return JSONResponse(
+                    {"error": f"verification failed: {reason}"},
+                    status_code=401,
+                )
+            logger.warning(f"[HMAC] WARN-ONLY — {msg}")
+
+        # Re-inject the body so the downstream handler can read it.
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        request = Request(request.scope, receive)
+        return await call_next(request)
+
+
 app.add_middleware(AuthMiddleware)
+# Registered AFTER AuthMiddleware so HMAC runs first in the request flow:
+#   client → HMACMiddleware → AuthMiddleware → handler
+# Signed paths are listed in AuthMiddleware open-path set, so they skip session
+# checks and are gated only by HMAC.
+app.add_middleware(HMACMiddleware)
+
+
+def _sign_request(method: str, path: str, body: bytes = b"") -> dict[str, str]:
+    """Build the X-Unvara-* headers for an outgoing inter-node request.
+
+    Returns an empty dict if no secret has been provisioned yet — callers
+    should still send the request unsigned in warn-only mode so existing
+    flows keep working before the cutover.
+    """
+    my_name = _load_config().get("node_name", "unknown")
+    headers = hmac_auth.sign_headers(my_name, method, path, body)
+    if not headers:
+        logger.warning("No HMAC secret available — sending unsigned request")
+    return headers
 
 
 async def _cleanup_stale_wg_peers() -> None:
@@ -206,6 +345,59 @@ async def startup() -> None:
             logger.info("Migrated ssh_public_key from config.json to ssh_keys table")
     except Exception as exc:
         logger.warning(f"SSH key migration skipped: {exc}")
+    # HMAC secret migration: BaseHub 1 is the trust anchor and provisions
+    # secrets for any node missing one. Non-leader nodes just refresh their
+    # own secret on disk from the peer map written by Ansible.
+    #
+    # Leader detection uses wg_ip — node_id is hardcoded to 1 in the onboarded
+    # config.json template, so it cannot be used to distinguish the leader.
+    try:
+        cfg       = _load_config()
+        my_name   = cfg.get("node_name") or ""
+        is_leader = cfg.get("wg_ip") == "10.99.0.1"
+
+        if is_leader:
+            all_nodes = database.get_nodes()
+            peer_map  = hmac_auth.load_peer_secrets()
+            changed   = False
+
+            for node in all_nodes:
+                name = node["name"]
+                existing = database.get_node_secret(name)
+                if not existing:
+                    # If Ansible already provisioned a secret, adopt it into
+                    # the DB rather than minting a new one and breaking trust.
+                    if name in peer_map:
+                        database.set_node_secret(name, peer_map[name])
+                        continue
+                    new_secret = hmac_auth.generate_secret()
+                    database.set_node_secret(name, new_secret)
+                    peer_map[name] = new_secret
+                    changed = True
+                    logger.info(f"[HMAC] Generated secret for {name}")
+                    try:
+                        database.log_audit(
+                            actor="system", actor_ip=None,
+                            action="hmac_secret_generated", target=name,
+                            details={"reason": "startup_migration"},
+                        )
+                    except Exception:
+                        pass
+                elif peer_map.get(name) != existing:
+                    peer_map[name] = existing
+                    changed = True
+
+            if changed:
+                hmac_auth.save_peer_secrets(peer_map)
+
+            if my_name and my_name in peer_map:
+                hmac_auth.save_my_secret(peer_map[my_name])
+        else:
+            peer_map = hmac_auth.load_peer_secrets()
+            if my_name and my_name in peer_map:
+                hmac_auth.save_my_secret(peer_map[my_name])
+    except Exception as exc:
+        logger.warning(f"HMAC migration skipped: {exc}")
     await _cleanup_stale_wg_peers()
 
 
@@ -481,8 +673,12 @@ async def _collect_all_nodes() -> list[dict]:
             }
         try:
             fetch_ip = record.get("wg_ip") or record["ip"]
+            headers = _sign_request("GET", "/node")
             async with _async_client(fetch_ip, 3.0) as client:
-                resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
+                resp = await client.get(
+                    f"http://{fetch_ip}:{BASEHUB_PORT}/node",
+                    headers=headers,
+                )
                 if resp.status_code == 200:
                     data = resp.json()
                     return {
@@ -782,8 +978,12 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
     else:
         fetch_ip = record.get("wg_ip") or record["ip"]
         try:
+            headers = _sign_request("GET", "/node")
             async with _async_client(fetch_ip, 3.0) as client:
-                resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
+                resp = await client.get(
+                    f"http://{fetch_ip}:{BASEHUB_PORT}/node",
+                    headers=headers,
+                )
                 if resp.status_code == 200:
                     data = resp.json()
                     node_data = {
@@ -871,8 +1071,12 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
     else:
         try:
             fetch_ip = node.get("wg_ip") or node["ip"]
+            headers = _sign_request("GET", "/node")
             async with _async_client(fetch_ip, 5.0) as client:
-                resp = await client.get(f"http://{fetch_ip}:{BASEHUB_PORT}/node")
+                resp = await client.get(
+                    f"http://{fetch_ip}:{BASEHUB_PORT}/node",
+                    headers=headers,
+                )
                 if resp.status_code == 200:
                     live = resp.json()
                     reachable = True
@@ -952,6 +1156,19 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
         database.delete_node(node_name)
     except Exception as exc:
         logger.warning(f"node_delete: DB delete failed for {node_name}: {exc}")
+
+    # Remove the node's HMAC secret from DB and push the new map to peers
+    try:
+        database.delete_node_secret(node_name)
+    except Exception as exc:
+        logger.warning(f"node_delete: HMAC secret delete failed for {node_name}: {exc}")
+    try:
+        peer_map = hmac_auth.load_peer_secrets()
+        if peer_map.pop(node_name, None) is not None:
+            hmac_auth.save_peer_secrets(peer_map)
+            await asyncio.to_thread(_push_peer_secrets_to_peers, peer_map, {node_name})
+    except Exception as exc:
+        logger.warning(f"node_delete: peer_secrets propagation failed: {exc}")
 
     # Remove from config.json known_nodes
     try:
@@ -1129,6 +1346,34 @@ async def wg_peers() -> list[dict]:
         return []
 
 
+# ── cluster secrets sync ───────────────────────────────────────────────────────
+
+@app.post("/api/cluster/secrets/sync")
+async def cluster_secrets_sync(request: Request) -> JSONResponse:
+    """Receive an updated peer_secrets map from the leader.
+
+    Called by BaseHub 1 when a node is added or removed. The HMAC middleware
+    enforces that the caller can be authenticated against the existing peer
+    map before this handler ever runs (warn-only until 0.4.4.1).
+    """
+    try:
+        new_map = await request.json()
+    except Exception:
+        return JSONResponse({"error": "bad json"}, status_code=400)
+
+    if not isinstance(new_map, dict):
+        return JSONResponse({"error": "expected object"}, status_code=400)
+
+    hmac_auth.save_peer_secrets(new_map)
+
+    my_name = _load_config().get("node_name", "")
+    if my_name and my_name in new_map:
+        hmac_auth.save_my_secret(new_map[my_name])
+
+    logger.info(f"[HMAC] Peer secrets updated from leader ({len(new_map)} nodes)")
+    return JSONResponse({"status": "ok", "count": len(new_map)})
+
+
 # ── login / logout ─────────────────────────────────────────────────────────────
 
 @app.get("/login", response_class=HTMLResponse)
@@ -1251,6 +1496,7 @@ _KNOWN_AUDIT_ACTIONS = [
     "admin_created", "login", "login_failed", "logout",
     "ssh_key_set", "ssh_key_added", "ssh_key_deactivated", "ssh_key_reactivated", "ssh_key_deleted",
     "node_add_started", "node_added", "node_add_failed", "node_removed",
+    "hmac_secret_generated", "hmac_secret_rotated", "hmac_violation",
 ]
 
 

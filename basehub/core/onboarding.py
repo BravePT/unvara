@@ -14,6 +14,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+import httpx
+
+from core import hmac_auth
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -25,6 +29,7 @@ except Exception:
 CONFIG_PATH   = Path("/opt/unvara/config.json")
 PLAYBOOK_PATH = Path("/opt/unvara/ansible/playbooks/onboard_node.yml")
 _KNOWN_HOSTS  = Path("/opt/unvara/home/.ssh/known_hosts")
+BASEHUB_PORT  = 7700
 
 JobStatus  = Literal["pending", "running", "success", "failed"]
 StepStatus = Literal["pending", "running", "ok", "changed", "failed", "skipped"]
@@ -131,6 +136,31 @@ def _run_job(job: OnboardingJob, password: str) -> None:
             except Exception as exc:
                 logger.warning(f"[{job.job_id}] assign_node_identity failed: {exc}")
 
+        # Generate the new node's HMAC secret and update the local peer map
+        # before Ansible runs — Ansible writes both files onto the new node.
+        peer_map: dict[str, str] = {}
+        if _DB_AVAILABLE:
+            try:
+                existing_secret = _db.get_node_secret(job.node_name)
+                if existing_secret:
+                    new_secret = existing_secret
+                else:
+                    new_secret = hmac_auth.generate_secret()
+                    _db.set_node_secret(job.node_name, new_secret)
+                    try:
+                        _db.log_audit(
+                            actor="system", actor_ip=None,
+                            action="hmac_secret_generated", target=job.node_name,
+                            details={"reason": "onboarding", "job_id": job.job_id},
+                        )
+                    except Exception:
+                        pass
+                peer_map = hmac_auth.load_peer_secrets()
+                peer_map[job.node_name] = new_secret
+                hmac_auth.save_peer_secrets(peer_map)
+            except Exception as exc:
+                logger.warning(f"[{job.job_id}] HMAC secret provisioning failed: {exc}")
+
         # Load all active SSH public keys from DB; fall back to config.json
         ssh_public_keys = ""
         if _DB_AVAILABLE:
@@ -170,6 +200,7 @@ def _run_job(job: OnboardingJob, password: str) -> None:
             except OSError as exc:
                 logger.warning(f"[{job.job_id}] Cannot write log header: {exc}")
 
+        new_node_secret = peer_map.get(job.node_name, "")
         cmd = [
             "ansible-playbook",
             "-v",
@@ -185,6 +216,8 @@ def _run_job(job: OnboardingJob, password: str) -> None:
                 "basehub1_pubkey":  basehub1_pubkey,
                 "basehub1_api":     basehub1_api,
                 "basehub1_token":   basehub1_token,
+                "hmac_secret":      new_node_secret,
+                "hmac_peer_map":    json.dumps(peer_map),
             }),
         ]
 
@@ -211,6 +244,13 @@ def _run_job(job: OnboardingJob, password: str) -> None:
                     _db.register_node(job.node_name, job.node_ip, job.node_role)
                 except Exception as exc:
                     logger.warning(f"[{job.job_id}] DB register failed: {exc}")
+            # Push the updated peer_secrets map to all already-onboarded peers
+            # so they accept signed requests from the new node. The new node
+            # itself already has the map from Ansible.
+            try:
+                _push_peer_secrets(peer_map, exclude={job.node_name})
+            except Exception as exc:
+                logger.warning(f"[{job.job_id}] Peer secret broadcast failed: {exc}")
             _db.log_audit(
                 actor="system", actor_ip=None,
                 action="node_added", target=job.node_name,
@@ -437,6 +477,54 @@ def _save_config(config: dict) -> None:
         json.dump(config, f, indent=2)
     tmp.chmod(0o600)
     tmp.rename(CONFIG_PATH)
+
+
+def _push_peer_secrets(peer_map: dict, exclude: set[str] | None = None) -> None:
+    """Sync the peer_secrets map to every other onboarded peer over WireGuard.
+
+    Skips this node and any names in ``exclude`` (typically the just-onboarded
+    node, which already received the map via Ansible). Failures are logged but
+    do not raise — peers that miss the push will catch up on next change or
+    be reconciled by their own startup migration.
+    """
+    if not _DB_AVAILABLE:
+        return
+    cfg       = _load_config()
+    my_name   = cfg.get("node_name", "")
+    my_wg_ip  = cfg.get("wg_ip", "")
+    excluded  = (exclude or set()) | {my_name}
+
+    body    = json.dumps(peer_map).encode()
+    headers = hmac_auth.sign_headers(my_name, "POST", "/api/cluster/secrets/sync", body)
+    headers["Content-Type"] = "application/json"
+
+    try:
+        peers = _db.get_nodes()
+    except Exception as exc:
+        logger.warning(f"_push_peer_secrets: cannot list nodes: {exc}")
+        return
+
+    transport = httpx.HTTPTransport(local_address=my_wg_ip) if my_wg_ip else None
+    for peer in peers:
+        name = peer.get("name", "")
+        if name in excluded:
+            continue
+        peer_wg_ip = peer.get("wg_ip") or ""
+        if not peer_wg_ip:
+            continue
+        try:
+            with httpx.Client(transport=transport, timeout=5.0) as client:
+                resp = client.post(
+                    f"http://{peer_wg_ip}:{BASEHUB_PORT}/api/cluster/secrets/sync",
+                    content=body,
+                    headers=headers,
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        f"_push_peer_secrets: {name} returned HTTP {resp.status_code}"
+                    )
+        except Exception as exc:
+            logger.warning(f"_push_peer_secrets: {name} failed: {exc}")
 
 
 def _register_node(job: OnboardingJob) -> None:

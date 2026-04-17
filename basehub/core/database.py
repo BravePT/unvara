@@ -143,6 +143,14 @@ def init_db() -> None:
                     is_active    BOOLEAN      NOT NULL DEFAULT true
                 )
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS node_secrets (
+                    node_name  VARCHAR(64) PRIMARY KEY,
+                    secret     VARCHAR(128) NOT NULL,
+                    created_at TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ  NOT NULL DEFAULT now()
+                )
+            """)
         conn.commit()
     logger.info("Database tables initialised")
 
@@ -643,3 +651,53 @@ def delete_ssh_key(key_id: int) -> bool:
             deleted = cur.rowcount > 0
         conn.commit()
     return deleted
+
+
+# ── node secrets (HMAC) ────────────────────────────────────────────────────────
+
+def get_node_secret(node_name: str) -> str | None:
+    """Return the HMAC secret for a node, or None if not found."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT secret FROM node_secrets WHERE node_name = %s",
+                (node_name,),
+            )
+            row = cur.fetchone()
+            return row[0] if row else None
+
+
+def set_node_secret(node_name: str, secret: str) -> None:
+    """Upsert a node's HMAC secret. Updates updated_at on conflict."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO node_secrets (node_name, secret)
+                VALUES (%s, %s)
+                ON CONFLICT (node_name) DO UPDATE
+                  SET secret     = EXCLUDED.secret,
+                      updated_at = now()
+                """,
+                (node_name, secret),
+            )
+        conn.commit()
+
+
+def list_node_secrets() -> dict[str, str]:
+    """Return {node_name: secret} for all nodes with a registered secret."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT node_name, secret FROM node_secrets")
+            return {row[0]: row[1] for row in cur.fetchall()}
+
+
+def delete_node_secret(node_name: str) -> None:
+    """Remove a node's HMAC secret (called on node removal)."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM node_secrets WHERE node_name = %s",
+                (node_name,),
+            )
+        conn.commit()

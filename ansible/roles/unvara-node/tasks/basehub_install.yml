@@ -66,6 +66,34 @@
     group: unvara
     mode: '0600'
 
+# ── hmac secrets ───────────────────────────────────────────────────────────────
+
+- name: Ensure /opt/unvara/data exists
+  ansible.builtin.file:
+    path: /opt/unvara/data
+    state: directory
+    owner: unvara
+    group: unvara
+    mode: '0700'
+
+- name: Write HMAC secret for this node
+  ansible.builtin.copy:
+    content: "{{ hmac_secret }}"
+    dest: /opt/unvara/data/my_secret
+    owner: unvara
+    group: unvara
+    mode: '0600'
+  when: hmac_secret is defined and hmac_secret | length > 0
+
+- name: Write peer_secrets.json for this node
+  ansible.builtin.copy:
+    content: "{{ hmac_peer_map }}"
+    dest: /opt/unvara/data/peer_secrets.json
+    owner: unvara
+    group: unvara
+    mode: '0600'
+  when: hmac_peer_map is defined and hmac_peer_map | length > 0
+
 # ── ownership ──────────────────────────────────────────────────────────────────
 
 - name: Set ownership on /opt/unvara

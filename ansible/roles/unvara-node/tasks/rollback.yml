@@ -54,3 +54,12 @@
     - /etc/wireguard/wg0.conf
     - /opt/unvara/data/wg
   ignore_errors: true
+
+- name: Remove HMAC secret files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /opt/unvara/data/my_secret
+    - /opt/unvara/data/peer_secrets.json
+  ignore_errors: true
