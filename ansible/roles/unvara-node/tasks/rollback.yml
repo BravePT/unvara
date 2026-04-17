@@ -34,9 +34,9 @@
     state: disabled
   ignore_errors: true
 
-- name: Restart sshd
+- name: Restart SSH service
   ansible.builtin.service:
-    name: sshd
+    name: ssh
     state: restarted
 
 - name: Stop and disable WireGuard interface

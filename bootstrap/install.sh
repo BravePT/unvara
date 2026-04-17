@@ -17,7 +17,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="${SCRIPT_DIR}/.."
 REPO_BASEHUB="${SCRIPT_DIR}/../basehub"
 
-PYTHON_BIN="python3.10"
+PYTHON_BIN="python3"
 REQUIRED_MAJOR=3
 REQUIRED_MINOR=10
 UNVARA_VERSION="0.4.0"
@@ -205,10 +205,10 @@ python_version_ok() {
 }
 
 install_python() {
-    step "Installing Python ${REQUIRED_MAJOR}.${REQUIRED_MINOR}..."
+    step "Installing Python 3..."
     apt-get update -qq
-    apt-get install -y python3.10 python3.10-venv python3.10-distutils -qq
-    ok "Python ${REQUIRED_MAJOR}.${REQUIRED_MINOR} installed"
+    apt-get install -y python3 -qq
+    ok "Python $(python3 --version) installed"
 }
 
 ensure_python() {
@@ -223,9 +223,11 @@ ensure_python() {
 # ── virtualenv and dependencies ────────────────────────────────────────────────
 
 setup_venv() {
-    step "Installing python3.10-venv..."
-    apt-get install -y python3.10-venv -qq
-    ok "python3.10-venv installed"
+    local pyver
+    pyver="$("$PYTHON_BIN" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+    step "Installing python${pyver}-venv..."
+    apt-get install -y "python${pyver}-venv" -qq
+    ok "python${pyver}-venv installed"
 
     step "Creating virtualenv at ${VENV_DIR}..."
     mkdir -p "$BASEHUB_INSTALL_DIR"

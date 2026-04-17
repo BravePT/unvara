@@ -1,10 +1,12 @@
 ---
-- name: Install Python 3.10 and venv support
+- name: Detect system Python 3 version
+  ansible.builtin.command: python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"
+  register: python_version
+  changed_when: false
+
+- name: Install Python venv support
   ansible.builtin.apt:
-    name:
-      - python3.10
-      - python3.10-venv
-      - python3.10-distutils
+    name: "python{{ python_version.stdout }}-venv"
     state: present
     update_cache: false
 
@@ -26,7 +28,7 @@
 
 - name: Create virtualenv at /opt/unvara/venv
   ansible.builtin.command:
-    cmd: python3.10 -m venv /opt/unvara/venv
+    cmd: python3 -m venv /opt/unvara/venv
     creates: /opt/unvara/venv/bin/activate
 
 - name: Upgrade pip inside venv
