@@ -33,6 +33,7 @@ from pydantic import BaseModel
 from core.heartbeat import check_nodes
 from core import database
 from core import hmac_auth
+from core import preflight as preflight_mod
 from core.onboarding import (
     run_onboarding,
     get_job as get_onboarding_job,
@@ -1225,6 +1226,7 @@ async def nodes_add(
     password: str = Form(...),
     node_name: str = Form(...),
     role: str = Form(...),
+    confirm_warnings: str = Form(""),
 ) -> HTMLResponse:
     if not _has_ssh_key():
         return HTMLResponse('<p class="msg-err">No SSH key configured. Complete setup first.</p>')
@@ -1249,7 +1251,58 @@ async def nodes_add(
             return HTMLResponse(
                 f'<p class="msg-err">Node name "{node_name}" is already in use. Choose a different name.</p>'
             )
+
     actor = getattr(request.state, "session_user", {}).get("u", "unknown")
+
+    # ── preflight ─────────────────────────────────────────────────────────
+    # Skipped when the user explicitly confirms warnings from the previous round.
+    if confirm_warnings != "yes":
+        logger.info(f"Add node preflight: name={node_name!r} ip={ip!r}")
+        result = await asyncio.to_thread(preflight_mod.run_preflight, ip, password)
+
+        if result.error:
+            database.log_audit(
+                actor=actor, actor_ip=_request_ip(request),
+                action="node_add_preflight_failed", target=node_name,
+                details={"ip": ip, "role": role, "error": result.error}, success=False,
+            )
+            return templates.TemplateResponse(
+                request=request,
+                name="preflight_error.html",
+                context={"error": result.error, "ip": ip},
+            )
+
+        if result.has_failures:
+            database.log_audit(
+                actor=actor, actor_ip=_request_ip(request),
+                action="node_add_preflight_failed", target=node_name,
+                details={
+                    "ip": ip, "role": role,
+                    "checks": [
+                        {"name": c.name, "severity": c.severity, "message": c.message}
+                        for c in result.checks
+                    ],
+                }, success=False,
+            )
+            return templates.TemplateResponse(
+                request=request,
+                name="preflight_failed.html",
+                context={"checks": result.checks, "ip": ip},
+            )
+
+        if result.has_warnings:
+            return templates.TemplateResponse(
+                request=request,
+                name="preflight_warnings.html",
+                context={
+                    "checks": result.checks,
+                    "ip": ip,
+                    "password": password,
+                    "node_name": node_name,
+                    "role": role,
+                },
+            )
+
     logger.info(f"Add node requested: name={node_name!r} ip={ip!r} role={role!r}")
     try:
         job_id = run_onboarding(ip, password, node_name, role)
@@ -1502,7 +1555,7 @@ _PER_PAGE = 50
 _KNOWN_AUDIT_ACTIONS = [
     "admin_created", "login", "login_failed", "logout",
     "ssh_key_set", "ssh_key_added", "ssh_key_deactivated", "ssh_key_reactivated", "ssh_key_deleted",
-    "node_add_started", "node_added", "node_add_failed", "node_removed",
+    "node_add_started", "node_added", "node_add_failed", "node_add_preflight_failed", "node_removed",
     "hmac_secret_generated", "hmac_secret_rotated", "hmac_violation",
 ]
 

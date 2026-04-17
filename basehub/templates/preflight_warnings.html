@@ -1,0 +1,49 @@
+<div class="form-card" style="border-color:#d29922;">
+  <h3 style="margin-top:0; color:#d29922;">Preflight passed with warnings</h3>
+  <p>
+    Onboarding can proceed but the following may cause problems.
+    Review and confirm.
+  </p>
+
+  <ul style="list-style:none; padding:0; margin:16px 0;">
+    {% for c in checks %}
+    <li style="padding:8px 0; border-bottom:1px solid #21262d;">
+      {% if c.severity == 'warn' %}
+        <span style="color:#d29922;">!</span>
+      {% elif c.severity == 'fail' %}
+        <span style="color:#f85149;">✗</span>
+      {% else %}
+        <span style="color:#3fb950;">✓</span>
+      {% endif %}
+      <strong>{{ c.name }}</strong> — {{ c.message }}
+      {% if c.detail %}
+        <div style="color:#8b949e; font-size:12px; margin-left:20px; margin-top:4px;">
+          {{ c.detail }}
+        </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+
+  <form hx-post="/nodes/add"
+        hx-target="#onboarding-result"
+        hx-swap="innerHTML">
+    <input type="hidden" name="ip"               value="{{ ip }}">
+    <input type="hidden" name="password"         value="{{ password }}">
+    <input type="hidden" name="node_name"        value="{{ node_name }}">
+    <input type="hidden" name="role"             value="{{ role }}">
+    <input type="hidden" name="confirm_warnings" value="yes">
+
+    <div class="form-actions">
+      <button class="btn-primary" type="submit">Proceed anyway</button>
+      <button class="btn-cancel" type="button"
+              onclick="document.getElementById('onboarding-result').innerHTML='';">
+        ✕ Cancel
+      </button>
+    </div>
+  </form>
+
+  <p style="color:#8b949e; font-size:13px; margin-top:12px;">
+    Target: <code>{{ ip }}</code>
+  </p>
+</div>

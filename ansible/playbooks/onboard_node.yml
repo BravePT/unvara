@@ -8,13 +8,42 @@
 
 - name: Onboard new Unvara node
   hosts: all
-  gather_facts: true
+  gather_facts: false
   remote_user: root
 
   vars:
     node_name:      "{{ node_name      | mandatory }}"
     node_role:      "{{ node_role      | mandatory }}"
     ssh_public_key: "{{ ssh_public_key | mandatory }}"
+
+  pre_tasks:
+    # Some minimal cloud images (e.g. Contabo's stripped Ubuntu) ship without
+    # python3 or python3-apt, which Ansible's setup module and apt module
+    # both require. Bootstrap them via raw before any other task runs.
+    - name: Wait for apt-get lock to clear
+      raw: |
+        for i in $(seq 1 30); do
+          if ! fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 && \
+             ! fuser /var/lib/apt/lists/lock >/dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 5
+        done
+        exit 1
+      changed_when: false
+
+    - name: Bootstrap python3 and python3-apt (raw, no facts)
+      raw: |
+        set -e
+        if ! command -v python3 >/dev/null 2>&1 || ! dpkg -s python3-apt >/dev/null 2>&1; then
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -y
+          apt-get install -y python3 python3-apt
+        fi
+      changed_when: false
+
+    - name: Gather facts now that python is available
+      ansible.builtin.setup:
 
   tasks:
     - block:
