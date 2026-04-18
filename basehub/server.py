@@ -1169,7 +1169,26 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
             return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
         node = {"name": node_name, "ip": raw.get("ip", ""), "status": "unknown"}
 
-    if node.get("status") == "alive":
+    # Live reachability check — don't trust the DB status field (may be stale)
+    is_local = node.get("name") == _load_config().get("node_name")
+    reachable = False
+    if is_local:
+        reachable = True
+    else:
+        try:
+            fetch_ip = node.get("wg_ip") or node.get("ip", "")
+            if fetch_ip:
+                headers = _sign_request("GET", "/health")
+                async with _async_client(fetch_ip, 3.0) as client:
+                    resp = await client.get(
+                        f"http://{fetch_ip}:{BASEHUB_PORT}/health",
+                        headers=headers,
+                    )
+                    reachable = resp.status_code == 200
+        except Exception:
+            pass
+
+    if reachable:
         return HTMLResponse(
             '<p class="msg-err">Cannot remove an alive node.</p>',
             status_code=400,
