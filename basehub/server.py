@@ -289,6 +289,12 @@ async def _cleanup_stale_wg_peers() -> None:
         logger.warning(f"wg_cleanup: cannot read DB peers: {exc}")
         return
 
+    # Fresh nodes have no WG peers in their DB yet — skip to avoid
+    # incorrectly treating all configured peers (e.g. BaseHub 1) as stale.
+    if not db_keys:
+        logger.debug("wg_cleanup: no WG peers in DB — skipping stale peer check")
+        return
+
     try:
         result = await asyncio.to_thread(
             subprocess.run,
@@ -440,7 +446,10 @@ async def startup() -> None:
         )
     except Exception as exc:
         logger.warning(f"Could not check Ansible version: {exc}")
-    await _cleanup_stale_wg_peers()
+    try:
+        await _cleanup_stale_wg_peers()
+    except Exception as exc:
+        logger.warning(f"wg_cleanup: unexpected error in startup: {exc}")
     # WireGuard config permissions check
     wg_conf = Path("/etc/wireguard/wg0.conf")
     if wg_conf.exists():

@@ -10,6 +10,21 @@
   ansible.builtin.debug:
     msg: "unvara-{{ node_name }} service status: {{ svc_status.stdout }}"
 
+- name: Wait briefly for service to log startup output
+  ansible.builtin.pause:
+    seconds: 5
+
+- name: Capture unvara service journal
+  ansible.builtin.shell: >
+    journalctl -u unvara-{{ node_name }} -n 80 --no-pager 2>/dev/null || true
+  register: service_journal
+  changed_when: false
+  failed_when: false
+
+- name: Log unvara service journal
+  ansible.builtin.debug:
+    msg: "{{ service_journal.stdout_lines }}"
+
 - name: Wait for BaseHub to accept connections on port 7700
   ansible.builtin.wait_for:
     host: "{{ ansible_default_ipv4.address }}"
