@@ -426,9 +426,10 @@ EOF
     chown root:"${BASEHUB_USER}" /etc/wireguard
     chmod 750 /etc/wireguard
 
-    # allow unvara to run wg syncconf without a password
-    echo "unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick" \
-        > /etc/sudoers.d/unvara-wg
+    # allow unvara to manage WireGuard and fix conf permissions without a password
+    cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/chown root\:unvara /etc/wireguard/wg0.conf, /bin/chmod 660 /etc/wireguard/wg0.conf
+SUDOERS
     chmod 440 /etc/sudoers.d/unvara-wg
     ok "WireGuard sudoers rule written"
 

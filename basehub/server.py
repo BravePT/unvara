@@ -323,6 +323,17 @@ async def _cleanup_stale_wg_peers() -> None:
                 ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
                 capture_output=True, check=False,
             )
+            # wg-quick save rewrites the file as root:root 600 — restore group write
+            await asyncio.to_thread(
+                subprocess.run,
+                ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
+                capture_output=True, check=False,
+            )
+            await asyncio.to_thread(
+                subprocess.run,
+                ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
+                capture_output=True, check=False,
+            )
         except Exception as exc:
             logger.warning(f"wg_cleanup: wg-quick save failed: {exc}")
 
@@ -1210,6 +1221,14 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
                 check=False,
                 capture_output=True,
             )
+            # wg-quick save rewrites the file as root:root 600 — restore group write
+            for _cmd in (
+                ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
+                ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
+            ):
+                await asyncio.to_thread(
+                    subprocess.run, _cmd, check=False, capture_output=True,
+                )
             logger.info(f"node_delete: WireGuard peer removed for {node_name}")
         except Exception as exc:
             logger.warning(f"node_delete: WireGuard peer removal failed for {node_name}: {exc}")
@@ -1436,6 +1455,15 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
         subprocess.run([
             "sudo", "/usr/bin/wg-quick", "save", "wg0",
         ], check=True, capture_output=True)
+        # wg-quick save rewrites the file as root:root 600 — restore group write
+        subprocess.run(
+            ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
+            check=False, capture_output=True,
+        )
+        subprocess.run(
+            ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
+            check=False, capture_output=True,
+        )
 
     try:
         await asyncio.to_thread(_apply)

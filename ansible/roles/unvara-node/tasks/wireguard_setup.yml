@@ -63,6 +63,15 @@
       PersistentKeepalive = 25
   no_log: true
 
+- name: Write WireGuard sudoers rule
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/unvara-wg
+    owner: root
+    group: root
+    mode: '0440'
+    content: |
+      unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/chown root\:unvara /etc/wireguard/wg0.conf, /bin/chmod 660 /etc/wireguard/wg0.conf
+
 - name: Enable and start wg-quick@wg0
   ansible.builtin.systemd:
     name: wg-quick@wg0
@@ -84,6 +93,12 @@
       wg_public_key: "{{ wg_pubkey_result.stdout }}"
     status_code: 200
     timeout: 15
+  register: wg_register_result
+
+- name: Fail if BaseHub 1 rejected WireGuard registration
+  ansible.builtin.fail:
+    msg: "WireGuard peer registration failed: {{ wg_register_result.json.detail | default('unknown error') }}"
+  when: wg_register_result.json.status != 'ok'
 
 - name: Verify WireGuard tunnel to BaseHub 1
   ansible.builtin.command:
