@@ -1452,6 +1452,28 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
     )
 
     def _apply() -> None:
+        # Remove any stale peers that already claim this node's AllowedIP.
+        # Multiple failed onboarding attempts each add a new peer (new key
+        # each time) leaving orphaned entries that confuse WireGuard routing.
+        dump = subprocess.run(
+            ["sudo", "/usr/bin/wg", "show", "wg0", "dump"],
+            capture_output=True, text=True, check=False,
+        )
+        if dump.returncode == 0:
+            for line in dump.stdout.splitlines()[1:]:   # skip interface line
+                parts = line.split("\t")
+                if len(parts) < 4:
+                    continue
+                old_key, _, _, allowed_ips = parts[0], parts[1], parts[2], parts[3]
+                if old_key == body.wg_public_key:
+                    continue
+                if f"{body.wg_ip}/32" in allowed_ips:
+                    subprocess.run(
+                        ["sudo", "/usr/bin/wg", "set", "wg0", "peer", old_key, "remove"],
+                        check=False, capture_output=True,
+                    )
+                    logger.info(f"wg_add_peer: removed stale peer {old_key[:20]}… (had {body.wg_ip}/32)")
+
         with WG_CONF.open("a") as fh:
             fh.write(peer_block)
         subprocess.run([
@@ -1487,6 +1509,51 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
 
     logger.info(f"wg_add_peer: peer {body.node_name} ({body.wg_ip}) added")
     return {"status": "ok", "wg_ip": body.wg_ip}
+
+
+@app.delete("/api/wg/peer/{node_name}")
+async def wg_remove_peer(node_name: str) -> dict:
+    """Remove a WireGuard peer by node name. Used by rollback to clean up
+    stale peers from failed onboarding attempts."""
+    pubkey: str | None = None
+    try:
+        node = database.get_node_by_name(node_name)
+        pubkey = (node or {}).get("wg_public_key") or None
+    except Exception as exc:
+        logger.warning(f"wg_remove_peer: DB lookup failed: {exc}")
+
+    def _remove() -> None:
+        if pubkey:
+            subprocess.run(
+                ["sudo", "/usr/bin/wg", "set", "wg0", "peer", pubkey, "remove"],
+                check=False, capture_output=True,
+            )
+            logger.info(f"wg_remove_peer: removed peer {pubkey[:20]}… for {node_name}")
+        subprocess.run(
+            ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
+            check=False, capture_output=True,
+        )
+        subprocess.run(
+            ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
+            check=False, capture_output=True,
+        )
+        subprocess.run(
+            ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
+            check=False, capture_output=True,
+        )
+
+    try:
+        await asyncio.to_thread(_remove)
+    except Exception as exc:
+        logger.warning(f"wg_remove_peer: WG remove failed: {exc}")
+
+    try:
+        database.delete_node(node_name)
+    except Exception as exc:
+        logger.warning(f"wg_remove_peer: DB delete failed: {exc}")
+
+    logger.info(f"wg_remove_peer: {node_name} deregistered")
+    return {"status": "ok"}
 
 
 @app.get("/api/wg/peers")
