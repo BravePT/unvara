@@ -1474,6 +1474,16 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
                     )
                     logger.info(f"wg_add_peer: removed stale peer {old_key[:20]}… (had {body.wg_ip}/32)")
 
+        # Restore permissions before opening — wg-quick save resets to root:root 600
+        subprocess.run(
+            ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
+            check=False, capture_output=True,
+        )
+        subprocess.run(
+            ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
+            check=False, capture_output=True,
+        )
+
         with WG_CONF.open("a") as fh:
             fh.write(peer_block)
         subprocess.run([
