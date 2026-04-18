@@ -430,6 +430,22 @@ async def startup() -> None:
     except Exception as exc:
         logger.warning(f"Could not check Ansible version: {exc}")
     await _cleanup_stale_wg_peers()
+    # WireGuard config permissions check
+    wg_conf = Path("/etc/wireguard/wg0.conf")
+    if wg_conf.exists():
+        try:
+            import grp
+            stat = wg_conf.stat()
+            unvara_gid = grp.getgrnam("unvara").gr_gid
+            if stat.st_gid != unvara_gid or not (stat.st_mode & 0o020):
+                logger.warning(
+                    "WireGuard config permissions incorrect — "
+                    "the unvara user cannot write to wg0.conf. "
+                    "Run: chown root:unvara /etc/wireguard/wg0.conf "
+                    "&& chmod 660 /etc/wireguard/wg0.conf"
+                )
+        except Exception:
+            pass
 
 
 # ── response models ────────────────────────────────────────────────────────────

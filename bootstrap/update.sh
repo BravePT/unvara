@@ -59,6 +59,14 @@ update_local() {
         ok "apt Ansible removed; venv version will be used"
     fi
 
+    # Re-apply WireGuard permissions (may be reset by updates)
+    if [ -f /etc/wireguard/wg0.conf ]; then
+        chown root:unvara /etc/wireguard/wg0.conf 2>/dev/null || true
+        chmod 660 /etc/wireguard/wg0.conf 2>/dev/null || true
+        chown root:unvara /etc/wireguard 2>/dev/null || true
+        chmod 750 /etc/wireguard 2>/dev/null || true
+    fi
+
     step "Installing/upgrading Python dependencies..."
     "${INSTALL_DIR}/venv/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
     ok "Dependencies up to date"
@@ -143,18 +151,48 @@ echo ""
 echo -e "${BOLD}Unvara Update Script${RESET}"
 echo    "════════════════════"
 
-if [[ "${1:-}" == "--all" ]]; then
+# ── parse arguments ──────────────────────────────────────────────────────────
+
+MODE="local"        # default: update local only
+SELECTED_NODES=()   # names passed via --node flags
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --all)
+            MODE="all"
+            shift
+            ;;
+        --node)
+            if [[ -z "${2:-}" ]]; then
+                error "--node requires a node name argument"
+                exit 1
+            fi
+            SELECTED_NODES+=("$2")
+            MODE="selected"
+            shift 2
+            ;;
+        *)
+            error "Unknown argument: $1"
+            echo -e "  Usage: bash update.sh [--all] [--node <name>] [--node <name> ...]"
+            exit 1
+            ;;
+    esac
+done
+
+# ─────────────────────────────────────────────────────────────────────────────
+
+LOCAL_NAME=$(python3 -c "
+import json
+with open('${INSTALL_DIR}/config.json') as f:
+    print(json.load(f)['node_name'])
+")
+
+if [[ "${MODE}" == "all" ]]; then
 
     section "Local Update"
     update_local
 
     section "Cluster Update"
-
-    LOCAL_NAME=$(python3 -c "
-import json
-with open('${INSTALL_DIR}/config.json') as f:
-    print(json.load(f)['node_name'])
-")
 
     REMOTE_NODES=$(python3 - "${LOCAL_NAME}" <<'EOF'
 import json, sys
@@ -182,6 +220,42 @@ EOF
     echo ""
     echo -e "${GREEN}${BOLD}✓ All nodes updated to $(cat ${INSTALL_DIR}/VERSION)${RESET}"
 
+elif [[ "${MODE}" == "selected" ]]; then
+
+    section "Local Update"
+    update_local
+
+    section "Selected Node Updates"
+
+    for target_name in "${SELECTED_NODES[@]}"; do
+        # Look up wg_ip for the named node
+        NODE_INFO=$(python3 - "${target_name}" <<'EOF'
+import json, sys
+
+target = sys.argv[1]
+
+with open('/opt/unvara/config.json') as f:
+    cfg = json.load(f)
+
+for n in cfg.get('known_nodes', []):
+    if n.get('name') == target:
+        wg_ip = n.get('wg_ip', '')
+        if wg_ip:
+            print(f"{n['name']} {wg_ip}")
+        break
+EOF
+)
+        if [[ -z "${NODE_INFO}" ]]; then
+            error "Node '${target_name}' not found in config.json or has no WireGuard IP — skipping"
+            continue
+        fi
+        read -r name wg_ip <<< "${NODE_INFO}"
+        update_remote "${name}" "${wg_ip}"
+    done
+
+    echo ""
+    echo -e "${GREEN}${BOLD}✓ Selected nodes updated to $(cat ${INSTALL_DIR}/VERSION)${RESET}"
+
 else
 
     section "Local Update"
@@ -190,6 +264,7 @@ else
     echo ""
     echo -e "${GREEN}${BOLD}✓ BaseHub updated to $(cat ${INSTALL_DIR}/VERSION)${RESET}"
     echo -e "  Run ${CYAN}bash update.sh --all${RESET} to update all cluster nodes"
+    echo -e "  Run ${CYAN}bash update.sh --node <name>${RESET} to update a specific node"
 
 fi
 

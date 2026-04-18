@@ -64,8 +64,15 @@
             Root Password
           </label>
           <p class="form-warn">Root password is used once and never stored.</p>
-          <input class="form-input" id="password" name="password" type="password"
-                 placeholder="••••••••" required>
+          <div style="position:relative;">
+            <input class="form-input" id="password" name="password" type="password"
+                   placeholder="••••••••" style="padding-right:52px;" required>
+            <button type="button"
+                    onclick="togglePw('password', this)"
+                    style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
+                           background:none; border:none; color:#8b949e; font-size:11px;
+                           cursor:pointer; padding:2px 4px; font-family:inherit;">Show</button>
+          </div>
         </div>
 
         <div class="form-row">
@@ -103,5 +110,14 @@
     <div id="onboarding-result" style="margin-top:16px"></div>
   </div>
 </div>
+
+<script>
+  function togglePw(fieldId, btn) {
+    var input = document.getElementById(fieldId);
+    var showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    btn.textContent = showing ? 'Show' : 'Hide';
+  }
+</script>
 
 {% endblock %}
