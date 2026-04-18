@@ -130,6 +130,10 @@
       Type=simple
       User=unvara
       WorkingDirectory=/opt/unvara
+      ExecStartPre=-/bin/chown root:unvara /etc/wireguard
+      ExecStartPre=-/bin/chmod 750 /etc/wireguard
+      ExecStartPre=-/bin/chown root:unvara /etc/wireguard/wg0.conf
+      ExecStartPre=-/bin/chmod 660 /etc/wireguard/wg0.conf
       ExecStart=/opt/unvara/venv/bin/python /opt/unvara/server.py
       Restart=on-failure
       RestartSec=5
