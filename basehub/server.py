@@ -1276,19 +1276,17 @@ async def nodes_add(
     try:
         existing = [n for n in database.get_nodes() if n["name"] == node_name]
         if existing:
-            if existing[0].get("status") == "alive":
-                return HTMLResponse(
-                    f'<p class="msg-err">Node "{node_name}" is alive. Cannot re-onboard a running node.</p>'
-                )
-            # Failed or unreachable — clear old record and allow re-onboard
-            database.delete_node(node_name)
-            _remove_from_config(node_name)
+            return HTMLResponse(
+                f'<p class="msg-err">Node "{node_name}" is already registered — '
+                f'remove it first via the node detail page.</p>'
+            )
     except Exception:
         config = _load_config()
         known = config.get("known_nodes", [])
         if any(n.get("name") == node_name for n in known):
             return HTMLResponse(
-                f'<p class="msg-err">Node name "{node_name}" is already in use. Choose a different name.</p>'
+                f'<p class="msg-err">Node "{node_name}" is already registered — '
+                f'remove it first via the node detail page.</p>'
             )
 
     actor = getattr(request.state, "session_user", {}).get("u", "unknown")

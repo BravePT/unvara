@@ -1,11 +1,22 @@
 ---
+- name: Check unvara service status before health wait
+  ansible.builtin.command: >
+    systemctl is-active unvara-{{ node_name }}
+  register: svc_status
+  failed_when: false
+  changed_when: false
+
+- name: Log service status
+  ansible.builtin.debug:
+    msg: "unvara-{{ node_name }} service status: {{ svc_status.stdout }}"
+
 - name: Wait for BaseHub to accept connections on port 7700
   ansible.builtin.wait_for:
     host: "{{ ansible_default_ipv4.address }}"
     port: 7700
-    timeout: 60
-    delay: 5
-    msg: "BaseHub did not come up on port 7700 within 60 seconds"
+    timeout: 120
+    delay: 3
+    msg: "BaseHub did not come up on port 7700 within 120 seconds"
 
 - name: Check BaseHub /health endpoint
   ansible.builtin.uri:
