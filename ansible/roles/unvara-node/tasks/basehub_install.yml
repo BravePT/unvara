@@ -60,6 +60,7 @@
         "node_name": "{{ node_name }}",
         "node_id": 1,
         "node_ip": "{{ ansible_default_ipv4.address }}",
+        "hmac_enforce": true,
         "known_nodes": [
           {"name": "{{ node_name }}", "id": 1, "ip": "{{ ansible_default_ipv4.address }}"}
         ]

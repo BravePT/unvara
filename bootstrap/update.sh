@@ -80,6 +80,17 @@ SUDOERS
     "${INSTALL_DIR}/venv/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
     ok "Dependencies up to date"
 
+    # Enable HMAC enforcement on existing installs (idempotent)
+    python3 -c "
+import json
+p='${INSTALL_DIR}/config.json'
+with open(p) as f: c = json.load(f)
+if not c.get('hmac_enforce'):
+    c['hmac_enforce'] = True
+    with open(p, 'w') as f: json.dump(c, f, indent=2)
+    print('  → hmac_enforce enabled in config.json')
+"
+
     step "Restarting BaseHub service..."
     NODE_NAME=$(python3 -c "
 import json
@@ -149,6 +160,14 @@ update_remote() {
 
     ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" \
         "${INSTALL_DIR}/venv/bin/pip install --quiet -r ${INSTALL_DIR}/requirements.txt && \
+         python3 -c \"
+import json
+p='${INSTALL_DIR}/config.json'
+with open(p) as f: c = json.load(f)
+if not c.get('hmac_enforce'):
+    c['hmac_enforce'] = True
+    with open(p, 'w') as f: json.dump(c, f, indent=2)
+\" && \
          systemctl restart unvara-${name} && sleep 3 && curl -s http://localhost:7700/health"
 
     ok "${name} updated successfully"

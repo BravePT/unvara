@@ -378,6 +378,7 @@ write_config() {
   "ssh_public_key": "",
   "wg_ip": "10.99.0.1",
   "wg_public_key": "",
+  "hmac_enforce": true,
   "known_nodes": [
     {"name": "${NODE_NAME}", "id": 1, "ip": "${SERVER_IP}", "wg_ip": "10.99.0.1", "wg_public_key": ""}
   ]
