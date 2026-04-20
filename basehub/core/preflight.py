@@ -214,13 +214,11 @@ def run_preflight(ip: str, password: str) -> PreflightResult:
 
         # ── ubuntu_archive ─────────────────────────────────────────────────
         if os_id == "ubuntu":
-            # Try port 443 first (apt uses HTTPS); fall back to port 80.
-            # Some VPS providers block outbound port 80 on fresh installs
-            # while apt-get update works fine over HTTPS.
+            # apt uses HTTPS — check port 443 only. Port 80 is often blocked by
+            # VPS providers on fresh installs while apt-get update works fine.
             code, _, err = _run(
                 client,
-                "timeout 8 bash -c '</dev/tcp/archive.ubuntu.com/443' 2>/dev/null"
-                " || timeout 8 bash -c '</dev/tcp/archive.ubuntu.com/80' 2>/dev/null",
+                "timeout 8 bash -c '</dev/tcp/archive.ubuntu.com/443' 2>/dev/null",
             )
             if code == 0:
                 result.checks.append(CheckResult(
@@ -232,7 +230,7 @@ def run_preflight(ip: str, password: str) -> PreflightResult:
                 result.checks.append(CheckResult(
                     name="Ubuntu archive",
                     severity="warn",
-                    message="Cannot reach archive.ubuntu.com on port 443 or 80.",
+                    message="Cannot reach archive.ubuntu.com on port 443.",
                     detail="apt-get update may fail. Check DNS and outbound connectivity.",
                 ))
 

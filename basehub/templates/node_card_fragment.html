@@ -46,7 +46,7 @@
 
     <div class="node-version-row">
       {% if not node.version or node.version == "unknown" %}
-        <span class="node-version outdated">version unknown <span class="update-badge">⚠ Run update.sh --all</span></span>
+        <span class="node-version outdated"><span class="update-badge">⚠ Update available</span></span>
       {% elif node.version == current_version %}
         <span class="node-version">v{{ node.version }}</span>
       {% else %}
