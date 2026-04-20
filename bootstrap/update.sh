@@ -67,14 +67,78 @@ update_local() {
         chmod 750 /etc/wireguard 2>/dev/null || true
     fi
 
-    # Refresh sudoers rule — idempotent, picks up any changes since initial install
+    # Refresh sudoers rules — idempotent, picks up any changes since initial install
     if [ -d /etc/sudoers.d ]; then
         cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
 unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/chown root\:unvara /etc/wireguard/wg0.conf, /bin/chmod 660 /etc/wireguard/wg0.conf
 SUDOERS
         chmod 440 /etc/sudoers.d/unvara-wg
         ok "WireGuard sudoers rule refreshed"
+
+        cat > /etc/sudoers.d/unvara-emergency <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /bin/systemctl start unvara-emergency-sshd
+unvara ALL=(root) NOPASSWD: /bin/systemctl stop unvara-emergency-sshd
+unvara ALL=(root) NOPASSWD: /usr/sbin/ufw allow 65456/tcp
+unvara ALL=(root) NOPASSWD: /usr/sbin/ufw delete allow 65456/tcp
+SUDOERS
+        chmod 440 /etc/sudoers.d/unvara-emergency
+        ok "Emergency access sudoers rule refreshed"
     fi
+
+    # ── emergency access infrastructure (idempotent) ──────────────────────
+    step "Setting up emergency sshd infrastructure..."
+
+    cat > /etc/ssh/sshd_emergency.conf <<'SSHD'
+Port 65456
+ListenAddress 0.0.0.0
+HostKey /etc/ssh/ssh_host_rsa_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /opt/unvara/data/authorized_keys
+PasswordAuthentication no
+PermitRootLogin no
+AllowUsers unvara
+PidFile /run/sshd_emergency.pid
+LogLevel INFO
+StrictModes no
+SSHD
+
+    cat > /etc/systemd/system/unvara-emergency-sshd.service <<'SERVICE'
+[Unit]
+Description=Unvara Emergency SSH Access (port 65456)
+After=network.target
+
+[Service]
+Type=forking
+ExecStart=/usr/sbin/sshd -f /etc/ssh/sshd_emergency.conf
+PIDFile=/run/sshd_emergency.pid
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
+SERVICE
+    systemctl daemon-reload
+
+    # Add Unvara authorized_keys to sshd search path (idempotent lineinfile equivalent)
+    if ! grep -q '/opt/unvara/data/authorized_keys' /etc/ssh/sshd_config 2>/dev/null; then
+        sed -i 's|^#\?AuthorizedKeysFile.*|AuthorizedKeysFile .ssh/authorized_keys /opt/unvara/data/authorized_keys|' /etc/ssh/sshd_config
+        # If sed didn't match, append
+        if ! grep -q '/opt/unvara/data/authorized_keys' /etc/ssh/sshd_config; then
+            echo 'AuthorizedKeysFile .ssh/authorized_keys /opt/unvara/data/authorized_keys' >> /etc/ssh/sshd_config
+        fi
+        systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+        ok "sshd AuthorizedKeysFile updated"
+    fi
+
+    # Ensure authorized_keys file exists (BaseHub service writes it on startup)
+    if [ ! -f "${INSTALL_DIR}/data/authorized_keys" ]; then
+        touch "${INSTALL_DIR}/data/authorized_keys"
+        chown unvara:unvara "${INSTALL_DIR}/data/authorized_keys"
+        chmod 600 "${INSTALL_DIR}/data/authorized_keys"
+        ok "authorized_keys file created"
+    fi
+
+    ok "Emergency sshd infrastructure ready"
 
     step "Installing/upgrading Python dependencies..."
     "${INSTALL_DIR}/venv/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
@@ -158,17 +222,90 @@ update_remote() {
         "${REPO_DIR}/requirements.txt" \
         "root@${wg_ip}:${INSTALL_DIR}/"
 
-    ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" \
-        "${INSTALL_DIR}/venv/bin/pip install --quiet -r ${INSTALL_DIR}/requirements.txt && \
-         python3 -c \"
+    ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" bash <<REMOTE
+set -euo pipefail
+
+# Dependencies
+${INSTALL_DIR}/venv/bin/pip install --quiet -r ${INSTALL_DIR}/requirements.txt
+
+# HMAC enforcement
+python3 -c "
 import json
 p='${INSTALL_DIR}/config.json'
 with open(p) as f: c = json.load(f)
 if not c.get('hmac_enforce'):
     c['hmac_enforce'] = True
     with open(p, 'w') as f: json.dump(c, f, indent=2)
-\" && \
-         systemctl restart unvara-${name} && sleep 3 && curl -s http://localhost:7700/health"
+"
+
+# WireGuard sudoers
+cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/chown root\:unvara /etc/wireguard/wg0.conf, /bin/chmod 660 /etc/wireguard/wg0.conf
+SUDOERS
+chmod 440 /etc/sudoers.d/unvara-wg
+
+# Emergency access sudoers
+cat > /etc/sudoers.d/unvara-emergency <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /bin/systemctl start unvara-emergency-sshd
+unvara ALL=(root) NOPASSWD: /bin/systemctl stop unvara-emergency-sshd
+unvara ALL=(root) NOPASSWD: /usr/sbin/ufw allow 65456/tcp
+unvara ALL=(root) NOPASSWD: /usr/sbin/ufw delete allow 65456/tcp
+SUDOERS
+chmod 440 /etc/sudoers.d/unvara-emergency
+
+# Emergency sshd config
+cat > /etc/ssh/sshd_emergency.conf <<'SSHD'
+Port 65456
+ListenAddress 0.0.0.0
+HostKey /etc/ssh/ssh_host_rsa_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /opt/unvara/data/authorized_keys
+PasswordAuthentication no
+PermitRootLogin no
+AllowUsers unvara
+PidFile /run/sshd_emergency.pid
+LogLevel INFO
+StrictModes no
+SSHD
+
+cat > /etc/systemd/system/unvara-emergency-sshd.service <<'SERVICE'
+[Unit]
+Description=Unvara Emergency SSH Access (port 65456)
+After=network.target
+
+[Service]
+Type=forking
+ExecStart=/usr/sbin/sshd -f /etc/ssh/sshd_emergency.conf
+PIDFile=/run/sshd_emergency.pid
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
+SERVICE
+systemctl daemon-reload
+
+# AuthorizedKeysFile in sshd_config
+if ! grep -q '/opt/unvara/data/authorized_keys' /etc/ssh/sshd_config 2>/dev/null; then
+    sed -i 's|^#\?AuthorizedKeysFile.*|AuthorizedKeysFile .ssh/authorized_keys /opt/unvara/data/authorized_keys|' /etc/ssh/sshd_config
+    if ! grep -q '/opt/unvara/data/authorized_keys' /etc/ssh/sshd_config; then
+        echo 'AuthorizedKeysFile .ssh/authorized_keys /opt/unvara/data/authorized_keys' >> /etc/ssh/sshd_config
+    fi
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+fi
+
+# Ensure authorized_keys file exists
+if [ ! -f ${INSTALL_DIR}/data/authorized_keys ]; then
+    touch ${INSTALL_DIR}/data/authorized_keys
+    chown unvara:unvara ${INSTALL_DIR}/data/authorized_keys
+    chmod 600 ${INSTALL_DIR}/data/authorized_keys
+fi
+
+# Restart service
+systemctl restart unvara-${name}
+sleep 3
+curl -s http://localhost:7700/health
+REMOTE
 
     ok "${name} updated successfully"
 }

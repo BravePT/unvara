@@ -1,6 +1,7 @@
 """BaseHub HTTP server — node status and health endpoints."""
 
 import asyncio
+from datetime import datetime, timezone
 from html import escape
 import json
 import logging
@@ -47,6 +48,12 @@ PORT = 7700
 NODE_ROLE = "compute"
 KNOWN_NODE_IPS: list[str] = ["127.0.0.1"]
 BASEHUB_PORT = 7700
+_LEADER_WG_IP = "10.99.0.1"
+_EMERGENCY_PORT = 65456
+_WATCHDOG_INTERVAL = 300          # 5 minutes between leader health checks
+_WATCHDOG_FAIL_THRESHOLD = 2      # consecutive failures before emergency access opens
+_EMERGENCY_CLOSE_DELAY = 600      # 10 minutes after leader recovery before closing
+_AUTH_KEYS_PATH = Path("/opt/unvara/data/authorized_keys")
 CONFIG_PATH     = Path("/opt/unvara/config.json")
 SESSION_CONF    = Path("/opt/unvara/data/auth.conf")
 WG_DIR          = Path("/opt/unvara/data/wg")
@@ -127,7 +134,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if (path in self._OPEN_PATHS
                 or path.startswith("/static")
                 or path.startswith("/api/wg/")
-                or path.startswith("/api/cluster/")):
+                or path.startswith("/api/cluster/")
+                or path.startswith("/api/ssh-keys/")
+                or path.startswith("/api/audit/")):
             return await call_next(request)
         session = _get_session(request)
         if session is None:
@@ -142,6 +151,8 @@ SIGNED_PATHS = frozenset({
     "/health",
     "/api/wg/peers",
     "/api/cluster/secrets/sync",
+    "/api/ssh-keys/sync",
+    "/api/audit/sync",
 })
 
 # Rate-limit hmac_violation audit entries: at most one per (sender, path) per minute.
@@ -275,6 +286,265 @@ def _sign_request(method: str, path: str, body: bytes = b"") -> dict[str, str]:
     if not headers:
         logger.warning("No HMAC secret available — sending unsigned request")
     return headers
+
+
+def _log_audit(
+    actor: str,
+    actor_ip: str | None,
+    action: str,
+    target: str | None = None,
+    details: dict | None = None,
+    success: bool = True,
+) -> dict:
+    """Log an audit entry locally and return it as a dict for async sync to peers."""
+    database.log_audit(
+        actor=actor, actor_ip=actor_ip, action=action,
+        target=target, details=details, success=success,
+    )
+    return {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "actor": actor or "system",
+        "actor_ip": actor_ip,
+        "action": action,
+        "target": target,
+        "details": details,
+        "success": success,
+    }
+
+
+def _write_authorized_keys() -> None:
+    """Write all active SSH keys from the DB to /opt/unvara/data/authorized_keys.
+
+    Called on startup and after every SSH key mutation so the file stays in sync
+    with the ssh_keys table. The file is used by both the main sshd (via
+    AuthorizedKeysFile) and the emergency sshd on port 65456.
+    """
+    try:
+        keys = database.list_ssh_keys(active_only=True)
+        lines = [k["public_key"].strip() for k in keys if k.get("public_key")]
+        content = "\n".join(lines) + ("\n" if lines else "")
+        _AUTH_KEYS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _AUTH_KEYS_PATH.write_text(content)
+        _AUTH_KEYS_PATH.chmod(0o600)
+    except Exception as exc:
+        logger.warning(f"_write_authorized_keys: {exc}")
+
+
+async def _get_remote_peers() -> list[dict]:
+    """Return DB nodes that have a WG IP and are not us."""
+    my_name = _load_config().get("node_name", "")
+    try:
+        return [n for n in database.get_nodes()
+                if n.get("wg_ip") and n["name"] != my_name]
+    except Exception:
+        return []
+
+
+async def _push_ssh_keys_to_peers() -> None:
+    """Push the full active SSH key list to every known peer after a key mutation."""
+    try:
+        keys = database.list_ssh_keys(active_only=False)
+    except Exception as exc:
+        logger.warning(f"_push_ssh_keys_to_peers: DB read failed: {exc}")
+        return
+
+    payload = [
+        {
+            "public_key": k["public_key"],
+            "name": k["name"],
+            "key_type": k["key_type"],
+            "fingerprint": k["fingerprint"],
+            "added_by": k["added_by"],
+            "is_active": k["is_active"],
+        }
+        for k in keys
+    ]
+    body_bytes = json.dumps({"keys": payload}).encode()
+    sign_headers = _sign_request("POST", "/api/ssh-keys/sync", body_bytes)
+
+    for peer in await _get_remote_peers():
+        wg_ip = peer["wg_ip"]
+        try:
+            async with _async_client(wg_ip, 8.0) as client:
+                resp = await client.post(
+                    f"http://{wg_ip}:{BASEHUB_PORT}/api/ssh-keys/sync",
+                    content=body_bytes,
+                    headers={**sign_headers, "Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    logger.info(f"SSH key sync pushed to {peer['name']}")
+                else:
+                    logger.warning(f"SSH key sync to {peer['name']} returned {resp.status_code}")
+        except Exception as exc:
+            logger.warning(f"SSH key sync to {peer['name']} failed: {exc}")
+
+
+async def _push_audit_to_peers(entry: dict) -> None:
+    """Push a single audit entry to all peers. Queues on failure for later retry."""
+    cfg = _load_config()
+    my_name = cfg.get("node_name", "")
+    entry_with_source = {**entry, "source_node": my_name}
+    body_bytes = json.dumps(entry_with_source).encode()
+    sign_headers = _sign_request("POST", "/api/audit/sync", body_bytes)
+
+    for peer in await _get_remote_peers():
+        wg_ip = peer["wg_ip"]
+        try:
+            async with _async_client(wg_ip, 5.0) as client:
+                resp = await client.post(
+                    f"http://{wg_ip}:{BASEHUB_PORT}/api/audit/sync",
+                    content=body_bytes,
+                    headers={**sign_headers, "Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    continue
+                logger.warning(f"Audit sync to {peer['name']} returned {resp.status_code}")
+        except Exception as exc:
+            logger.debug(f"Audit sync to {peer['name']} failed: {exc}")
+        # Node unreachable — queue for retry
+        try:
+            database.add_audit_sync_pending(peer["name"], json.dumps(entry_with_source))
+        except Exception as exc:
+            logger.warning(f"add_audit_sync_pending for {peer['name']}: {exc}")
+
+
+# ── emergency access watchdog ──────────────────────────────────────────────────
+
+_leader_fail_count: int = 0
+_emergency_active: bool = False
+_emergency_close_task: "asyncio.Task | None" = None
+
+
+async def _open_emergency_access() -> None:
+    global _emergency_active
+    logger.warning(f"Opening emergency access on port {_EMERGENCY_PORT}")
+    for cmd in (
+        ["sudo", "/usr/sbin/ufw", "allow", f"{_EMERGENCY_PORT}/tcp"],
+        ["sudo", "/bin/systemctl", "start", "unvara-emergency-sshd"],
+    ):
+        await asyncio.to_thread(subprocess.run, cmd, check=False, capture_output=True)
+    _emergency_active = True
+    entry = _log_audit(
+        actor="system", actor_ip=None,
+        action="emergency_access_opened",
+        details={"port": _EMERGENCY_PORT, "reason": "leader_unreachable"},
+    )
+    asyncio.create_task(_push_audit_to_peers(entry))
+
+
+async def _close_emergency_access() -> None:
+    global _emergency_active
+    logger.warning(f"Closing emergency access on port {_EMERGENCY_PORT}")
+    for cmd in (
+        ["sudo", "/bin/systemctl", "stop", "unvara-emergency-sshd"],
+        ["sudo", "/usr/sbin/ufw", "delete", "allow", f"{_EMERGENCY_PORT}/tcp"],
+    ):
+        await asyncio.to_thread(subprocess.run, cmd, check=False, capture_output=True)
+    _emergency_active = False
+    entry = _log_audit(
+        actor="system", actor_ip=None,
+        action="emergency_access_closed",
+        details={"port": _EMERGENCY_PORT, "reason": "leader_recovered"},
+    )
+    asyncio.create_task(_push_audit_to_peers(entry))
+
+
+async def _emergency_close_countdown() -> None:
+    await asyncio.sleep(_EMERGENCY_CLOSE_DELAY)
+    await _close_emergency_access()
+
+
+async def _watchdog_loop() -> None:
+    """Check leader health every 5 min; open emergency access after 2 failures."""
+    global _leader_fail_count, _emergency_active, _emergency_close_task
+    await asyncio.sleep(60)  # let startup settle
+    while True:
+        try:
+            cfg = _load_config()
+            my_wg_ip = cfg.get("wg_ip", "")
+            # Only non-leaders run the watchdog
+            if not my_wg_ip or my_wg_ip == _LEADER_WG_IP:
+                await asyncio.sleep(_WATCHDOG_INTERVAL)
+                continue
+
+            # Check leader /health
+            leader_alive = False
+            try:
+                headers = _sign_request("GET", "/health")
+                async with _async_client(_LEADER_WG_IP, 8.0) as client:
+                    resp = await client.get(
+                        f"http://{_LEADER_WG_IP}:{BASEHUB_PORT}/health",
+                        headers=headers,
+                    )
+                    leader_alive = resp.status_code == 200
+            except Exception:
+                pass
+
+            if leader_alive:
+                if _leader_fail_count > 0:
+                    logger.info("Leader health check recovered")
+                _leader_fail_count = 0
+                if _emergency_active:
+                    if _emergency_close_task is None or _emergency_close_task.done():
+                        entry = _log_audit(
+                            actor="system", actor_ip=None,
+                            action="emergency_access_leader_recovered",
+                            details={"closing_in_seconds": _EMERGENCY_CLOSE_DELAY},
+                        )
+                        asyncio.create_task(_push_audit_to_peers(entry))
+                        logger.warning(
+                            f"Leader recovered — emergency access closing in "
+                            f"{_EMERGENCY_CLOSE_DELAY // 60} minutes"
+                        )
+                        _emergency_close_task = asyncio.create_task(_emergency_close_countdown())
+            else:
+                _leader_fail_count += 1
+                logger.warning(f"Leader health check failed (consecutive={_leader_fail_count})")
+                # Cancel any pending close countdown — leader is still down
+                if _emergency_close_task and not _emergency_close_task.done():
+                    _emergency_close_task.cancel()
+                    _emergency_close_task = None
+                    logger.info("Leader down again — emergency close countdown cancelled")
+                if _leader_fail_count >= _WATCHDOG_FAIL_THRESHOLD and not _emergency_active:
+                    await _open_emergency_access()
+
+        except Exception as exc:
+            logger.warning(f"_watchdog_loop: {exc}")
+
+        await asyncio.sleep(_WATCHDOG_INTERVAL)
+
+
+async def _audit_sync_flush_loop() -> None:
+    """Periodically retry queued audit entries for nodes that were previously unreachable."""
+    await asyncio.sleep(120)  # let startup settle
+    while True:
+        await asyncio.sleep(120)
+        try:
+            for peer in await _get_remote_peers():
+                pending = database.get_audit_sync_pending(peer["name"])
+                if not pending:
+                    continue
+                wg_ip = peer["wg_ip"]
+                delivered: list[int] = []
+                for item in pending:
+                    body_bytes = item["payload"].encode()
+                    sign_headers = _sign_request("POST", "/api/audit/sync", body_bytes)
+                    try:
+                        async with _async_client(wg_ip, 5.0) as client:
+                            resp = await client.post(
+                                f"http://{wg_ip}:{BASEHUB_PORT}/api/audit/sync",
+                                content=body_bytes,
+                                headers={**sign_headers, "Content-Type": "application/json"},
+                            )
+                            if resp.status_code == 200:
+                                delivered.append(item["id"])
+                    except Exception:
+                        break  # node still unreachable — stop trying this peer
+                if delivered:
+                    database.clear_audit_sync_pending(delivered)
+                    logger.info(f"Flushed {len(delivered)} queued audit entries to {peer['name']}")
+        except Exception as exc:
+            logger.warning(f"_audit_sync_flush_loop: {exc}")
 
 
 async def _cleanup_stale_wg_peers() -> None:
@@ -450,6 +720,15 @@ async def startup() -> None:
         await _cleanup_stale_wg_peers()
     except Exception as exc:
         logger.warning(f"wg_cleanup: unexpected error in startup: {exc}")
+    # Write authorized_keys from DB on startup so it is immediately current
+    try:
+        _write_authorized_keys()
+        logger.info("authorized_keys written from DB at startup")
+    except Exception as exc:
+        logger.warning(f"authorized_keys startup write skipped: {exc}")
+    # Start background tasks
+    asyncio.create_task(_watchdog_loop())
+    asyncio.create_task(_audit_sync_flush_loop())
     # WireGuard config permissions check
     wg_conf = Path("/etc/wireguard/wg0.conf")
     try:
@@ -1624,6 +1903,60 @@ async def cluster_secrets_sync(request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok", "count": len(new_map)})
 
 
+# ── SSH key sync (inter-node) ──────────────────────────────────────────────────
+
+class SshKeySyncRequest(BaseModel):
+    keys: list[dict]
+
+
+@app.post("/api/ssh-keys/sync")
+async def ssh_keys_sync(body: SshKeySyncRequest) -> JSONResponse:
+    """Receive the full SSH key list from the leader and apply it locally.
+
+    Called by BaseHub 1 after any key add/deactivate/reactivate/delete.
+    Also called on reconnect to catch up keys that were changed while offline.
+    """
+    try:
+        database.upsert_ssh_keys_from_sync(body.keys)
+        await asyncio.to_thread(_write_authorized_keys)
+        logger.info(f"SSH key sync applied: {len(body.keys)} keys")
+    except Exception as exc:
+        logger.error(f"SSH key sync failed: {exc}")
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return JSONResponse({"status": "ok", "count": len(body.keys)})
+
+
+# ── audit sync (inter-node) ────────────────────────────────────────────────────
+
+@app.post("/api/audit/sync")
+async def audit_sync(request: Request) -> JSONResponse:
+    """Receive an audit entry from another node and store it locally.
+
+    The entry is inserted with its original timestamp and source_node so the
+    audit log on every BaseHub shows the full cluster activity picture.
+    """
+    try:
+        entry = await request.json()
+    except Exception:
+        return JSONResponse({"error": "bad json"}, status_code=400)
+
+    try:
+        database.log_audit_external(
+            timestamp=entry.get("timestamp", datetime.now(timezone.utc).isoformat()),
+            actor=entry.get("actor", "system"),
+            actor_ip=entry.get("actor_ip"),
+            action=entry.get("action", "unknown"),
+            target=entry.get("target"),
+            details=entry.get("details"),
+            success=entry.get("success", True),
+            source_node=entry.get("source_node"),
+        )
+    except Exception as exc:
+        logger.warning(f"audit_sync: insert failed: {exc}")
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return JSONResponse({"status": "ok"})
+
+
 # ── login / logout ─────────────────────────────────────────────────────────────
 
 @app.get("/login", response_class=HTMLResponse)
@@ -1747,6 +2080,7 @@ _KNOWN_AUDIT_ACTIONS = [
     "ssh_key_set", "ssh_key_added", "ssh_key_deactivated", "ssh_key_reactivated", "ssh_key_deleted",
     "node_add_started", "node_added", "node_add_failed", "node_add_preflight_failed", "node_removed",
     "hmac_secret_generated", "hmac_secret_rotated", "hmac_violation",
+    "emergency_access_opened", "emergency_access_closed", "emergency_access_leader_recovered",
 ]
 
 
@@ -1860,11 +2194,14 @@ async def settings_ssh_keys_add(
         if "unique" in err or "duplicate" in err:
             return HTMLResponse('<p class="msg-err">This key is already registered.</p>')
         return HTMLResponse(f'<p class="msg-err">Failed to save key: {escape(str(exc))}</p>')
-    database.log_audit(
+    entry = _log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="ssh_key_added", target=label,
         details={"key_type": record["key_type"], "fingerprint": record["fingerprint"]},
     )
+    await asyncio.to_thread(_write_authorized_keys)
+    asyncio.create_task(_push_ssh_keys_to_peers())
+    asyncio.create_task(_push_audit_to_peers(entry))
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/settings/ssh-keys"
     return response
@@ -1891,11 +2228,14 @@ async def settings_ssh_key_deactivate(request: Request, key_id: int) -> HTMLResp
         return HTMLResponse('<p class="msg-err">Key not found.</p>', status_code=404)
     database.deactivate_ssh_key(key_id)
     actor = request.state.session_user.get("u", "unknown")
-    database.log_audit(
+    entry = _log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="ssh_key_deactivated", target=key["name"],
         details={"key_id": key_id, "fingerprint": key["fingerprint"]},
     )
+    await asyncio.to_thread(_write_authorized_keys)
+    asyncio.create_task(_push_ssh_keys_to_peers())
+    asyncio.create_task(_push_audit_to_peers(entry))
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/settings/ssh-keys"
     return response
@@ -1913,11 +2253,14 @@ async def settings_ssh_key_reactivate(request: Request, key_id: int) -> HTMLResp
         return HTMLResponse('<p class="msg-err">Key not found.</p>', status_code=404)
     database.reactivate_ssh_key(key_id)
     actor = request.state.session_user.get("u", "unknown")
-    database.log_audit(
+    entry = _log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="ssh_key_reactivated", target=key["name"],
         details={"key_id": key_id, "fingerprint": key["fingerprint"]},
     )
+    await asyncio.to_thread(_write_authorized_keys)
+    asyncio.create_task(_push_ssh_keys_to_peers())
+    asyncio.create_task(_push_audit_to_peers(entry))
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/settings/ssh-keys"
     return response
@@ -1939,11 +2282,14 @@ async def settings_ssh_key_delete(request: Request, key_id: int) -> HTMLResponse
         )
     database.delete_ssh_key(key_id)
     actor = request.state.session_user.get("u", "unknown")
-    database.log_audit(
+    entry = _log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="ssh_key_deleted", target=key["name"],
         details={"key_id": key_id, "fingerprint": key["fingerprint"], "key_type": key["key_type"]},
     )
+    await asyncio.to_thread(_write_authorized_keys)
+    asyncio.create_task(_push_ssh_keys_to_peers())
+    asyncio.create_task(_push_audit_to_peers(entry))
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/settings/ssh-keys"
     return response

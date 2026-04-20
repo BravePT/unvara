@@ -120,16 +120,19 @@ def init_db() -> None:
             """)
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS audit_log (
-                    id         SERIAL PRIMARY KEY,
-                    timestamp  TIMESTAMPTZ NOT NULL DEFAULT now(),
-                    actor      VARCHAR(64)  NOT NULL DEFAULT 'system',
-                    actor_ip   VARCHAR(45),
-                    action     VARCHAR(64)  NOT NULL,
-                    target     VARCHAR(128),
-                    details    JSONB,
-                    success    BOOLEAN      NOT NULL DEFAULT true
+                    id          SERIAL PRIMARY KEY,
+                    timestamp   TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    actor       VARCHAR(64)  NOT NULL DEFAULT 'system',
+                    actor_ip    VARCHAR(45),
+                    action      VARCHAR(64)  NOT NULL,
+                    target      VARCHAR(128),
+                    details     JSONB,
+                    success     BOOLEAN      NOT NULL DEFAULT true,
+                    source_node VARCHAR(64)
                 )
             """)
+            # safe migration for source_node column on existing installs
+            cur.execute("ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS source_node VARCHAR(64)")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS ssh_keys (
                     id           SERIAL PRIMARY KEY,
@@ -149,6 +152,14 @@ def init_db() -> None:
                     secret     VARCHAR(128) NOT NULL,
                     created_at TIMESTAMPTZ  NOT NULL DEFAULT now(),
                     updated_at TIMESTAMPTZ  NOT NULL DEFAULT now()
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS audit_sync_queue (
+                    id          SERIAL PRIMARY KEY,
+                    target_node VARCHAR(64)  NOT NULL,
+                    payload     JSONB        NOT NULL,
+                    queued_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
                 )
             """)
         conn.commit()
@@ -480,6 +491,79 @@ def log_audit(
         logger.warning(f"log_audit failed ({action!r}): {exc}")
 
 
+def log_audit_external(
+    timestamp: str,
+    actor: str,
+    actor_ip: str | None,
+    action: str,
+    target: str | None,
+    details: dict | None,
+    success: bool,
+    source_node: str | None,
+) -> None:
+    """Insert an audit entry received from another node, preserving its original timestamp."""
+    try:
+        details_val = json.dumps(details) if details is not None else None
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO audit_log
+                        (timestamp, actor, actor_ip, action, target, details, success, source_node)
+                    VALUES (%s::timestamptz, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        timestamp,
+                        (actor or "system")[:64],
+                        (actor_ip or None) and actor_ip[:45],
+                        action[:64],
+                        target[:128] if target else None,
+                        details_val,
+                        success,
+                        source_node[:64] if source_node else None,
+                    ),
+                )
+            conn.commit()
+    except Exception as exc:
+        logger.warning(f"log_audit_external failed ({action!r}): {exc}")
+
+
+def add_audit_sync_pending(target_node: str, payload_json: str) -> None:
+    """Queue an audit entry for delivery to a currently-unreachable node."""
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO audit_sync_queue (target_node, payload) VALUES (%s, %s::jsonb)",
+                    (target_node[:64], payload_json),
+                )
+            conn.commit()
+    except Exception as exc:
+        logger.warning(f"add_audit_sync_pending failed: {exc}")
+
+
+def get_audit_sync_pending(target_node: str) -> list[dict]:
+    """Return up to 100 queued audit entries for a node, oldest first."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT id, payload FROM audit_sync_queue
+                   WHERE target_node = %s ORDER BY id LIMIT 100""",
+                (target_node,),
+            )
+            return [{"id": row["id"], "payload": json.dumps(row["payload"])} for row in cur.fetchall()]
+
+
+def clear_audit_sync_pending(ids: list[int]) -> None:
+    """Delete successfully delivered queue entries by id."""
+    if not ids:
+        return
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM audit_sync_queue WHERE id = ANY(%s)", (ids,))
+        conn.commit()
+
+
 def get_audit_log(
     limit: int = 50,
     offset: int = 0,
@@ -651,6 +735,37 @@ def delete_ssh_key(key_id: int) -> bool:
             deleted = cur.rowcount > 0
         conn.commit()
     return deleted
+
+
+def upsert_ssh_keys_from_sync(keys: list[dict]) -> None:
+    """Apply a key list received from the leader.
+
+    Upserts by fingerprint (the stable deduplication key). Updates name and
+    is_active from the leader; never duplicates an existing fingerprint.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            for key in keys:
+                cur.execute(
+                    """
+                    INSERT INTO ssh_keys
+                        (name, public_key, key_type, fingerprint, added_by, is_active)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (fingerprint) DO UPDATE
+                        SET name      = EXCLUDED.name,
+                            is_active = EXCLUDED.is_active,
+                            public_key = EXCLUDED.public_key
+                    """,
+                    (
+                        key["name"][:64],
+                        key["public_key"],
+                        key["key_type"][:32],
+                        key["fingerprint"][:64],
+                        key["added_by"][:64],
+                        key["is_active"],
+                    ),
+                )
+        conn.commit()
 
 
 # ── node secrets (HMAC) ────────────────────────────────────────────────────────

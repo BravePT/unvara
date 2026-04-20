@@ -1,0 +1,80 @@
+---
+# Emergency SSH access infrastructure.
+# Sets up an sshd instance on port 65456 that the watchdog activates
+# when BaseHub 1 is unreachable for 10+ minutes.  The port is kept
+# closed in UFW by default; the unvara service opens/closes it dynamically.
+
+- name: Create emergency sshd config
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_emergency.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      Port {{ emergency_ssh_port | default(65456) }}
+      ListenAddress 0.0.0.0
+      HostKey /etc/ssh/ssh_host_rsa_key
+      HostKey /etc/ssh/ssh_host_ecdsa_key
+      HostKey /etc/ssh/ssh_host_ed25519_key
+      AuthorizedKeysFile /opt/unvara/data/authorized_keys
+      PasswordAuthentication no
+      PermitRootLogin no
+      AllowUsers unvara
+      PidFile /run/sshd_emergency.pid
+      LogLevel INFO
+      StrictModes no
+
+- name: Create emergency sshd systemd service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/unvara-emergency-sshd.service
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Unvara Emergency SSH Access (port {{ emergency_ssh_port | default(65456) }})
+      After=network.target
+
+      [Service]
+      Type=forking
+      ExecStart=/usr/sbin/sshd -f /etc/ssh/sshd_emergency.conf
+      PIDFile=/run/sshd_emergency.pid
+      Restart=no
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Reload systemd daemon for emergency sshd service
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Write initial authorized_keys for emergency access
+  ansible.builtin.copy:
+    content: "{{ ssh_public_keys }}\n"
+    dest: /opt/unvara/data/authorized_keys
+    owner: unvara
+    group: unvara
+    mode: '0600'
+
+- name: Configure sshd to also check Unvara authorized_keys
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?AuthorizedKeysFile'
+    line: 'AuthorizedKeysFile .ssh/authorized_keys /opt/unvara/data/authorized_keys'
+    state: present
+  notify: Restart sshd
+
+- name: Add emergency access sudoers rules
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/unvara-emergency
+    owner: root
+    group: root
+    mode: '0440'
+    content: |
+      unvara ALL=(root) NOPASSWD: /bin/systemctl start unvara-emergency-sshd
+      unvara ALL=(root) NOPASSWD: /bin/systemctl stop unvara-emergency-sshd
+      unvara ALL=(root) NOPASSWD: /usr/sbin/ufw allow {{ emergency_ssh_port | default(65456) }}/tcp
+      unvara ALL=(root) NOPASSWD: /usr/sbin/ufw delete allow {{ emergency_ssh_port | default(65456) }}/tcp
+
+- name: Flush handlers to restart sshd now
+  ansible.builtin.meta: flush_handlers
