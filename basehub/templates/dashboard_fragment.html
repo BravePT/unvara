@@ -49,15 +49,15 @@
 
         <div class="node-card-uptime">↑ {{ node.uptime }}</div>
 
-        {% if node.version and node.version != "unknown" %}
         <div class="node-version-row">
-          {% if node.version == current_version %}
+          {% if not node.version or node.version == "unknown" %}
+            <span class="node-version outdated">version unknown <span class="update-badge">⚠ Run update.sh --all</span></span>
+          {% elif node.version == current_version %}
             <span class="node-version">v{{ node.version }}</span>
           {% else %}
             <span class="node-version outdated">v{{ node.version }} <span class="update-badge">⚠ Update available</span></span>
           {% endif %}
         </div>
-        {% endif %}
 
       </div>
       {% else %}
