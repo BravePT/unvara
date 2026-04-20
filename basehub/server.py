@@ -1508,11 +1508,8 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
             "endpoint", f"{body.node_ip}:{WG_PORT}",
             "persistent-keepalive", "25",
         ], check=True, capture_output=True)
-        subprocess.run([
-            "sudo", "/usr/bin/wg-quick", "save", "wg0",
-        ], check=True, capture_output=True)
-        # wg-quick save rewrites the file as root:root 600 — restore group write
-        _restore_wg_perms("post-save")
+        # No wg-quick save — it unconditionally resets wg0.conf to root:root 600.
+        # wg set keeps the live interface in sync; wg0.conf is already updated above.
 
     try:
         await asyncio.to_thread(_apply)
@@ -1546,11 +1543,9 @@ async def wg_remove_peer(node_name: str) -> dict:
                 ["sudo", "/usr/bin/wg", "set", "wg0", "peer", pubkey, "remove"],
                 check=False, capture_output=True,
             )
-            logger.info(f"wg_remove_peer: removed peer {pubkey[:20]}… for {node_name}")
-        subprocess.run(
-            ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
-            check=False, capture_output=True,
-        )
+            logger.info(f"wg_remove_peer: removed live peer {pubkey[:20]}… for {node_name}")
+
+        # Remove peer block from wg0.conf directly — no wg-quick save (it resets to root:root 600)
         r1 = subprocess.run(
             ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
             check=False, capture_output=True,
@@ -1565,6 +1560,17 @@ async def wg_remove_peer(node_name: str) -> dict:
                 f"chown rc={r1.returncode} stderr={r1.stderr.decode().strip()!r} | "
                 f"chmod rc={r2.returncode} stderr={r2.stderr.decode().strip()!r}"
             )
+        if pubkey and WG_CONF.exists():
+            try:
+                import re as _re
+                content = WG_CONF.read_text()
+                # Split on \n[Peer] boundaries; drop the section containing this pubkey
+                parts = _re.split(r'(?=\n\[Peer\])', content)
+                new_content = "".join(p for p in parts if pubkey not in p)
+                WG_CONF.write_text(new_content)
+                logger.info(f"wg_remove_peer: removed peer block for {node_name} from wg0.conf")
+            except Exception as exc:
+                logger.error(f"wg_remove_peer: failed to update wg0.conf: {exc}")
 
     try:
         await asyncio.to_thread(_remove)
