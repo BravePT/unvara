@@ -1481,14 +1481,23 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
                     logger.info(f"wg_add_peer: removed stale peer {old_key[:20]}… (had {body.wg_ip}/32)")
 
         # Restore permissions before opening — wg-quick save resets to root:root 600
-        subprocess.run(
-            ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
-            check=False, capture_output=True,
-        )
-        subprocess.run(
-            ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
-            check=False, capture_output=True,
-        )
+        def _restore_wg_perms(label: str) -> None:
+            r1 = subprocess.run(
+                ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
+                check=False, capture_output=True,
+            )
+            r2 = subprocess.run(
+                ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
+                check=False, capture_output=True,
+            )
+            if r1.returncode != 0 or r2.returncode != 0:
+                logger.error(
+                    f"wg_add_peer: sudo permission restore failed [{label}] — "
+                    f"chown rc={r1.returncode} stderr={r1.stderr.decode().strip()!r} | "
+                    f"chmod rc={r2.returncode} stderr={r2.stderr.decode().strip()!r}"
+                )
+
+        _restore_wg_perms("pre-open")
 
         with WG_CONF.open("a") as fh:
             fh.write(peer_block)
@@ -1503,14 +1512,7 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
             "sudo", "/usr/bin/wg-quick", "save", "wg0",
         ], check=True, capture_output=True)
         # wg-quick save rewrites the file as root:root 600 — restore group write
-        subprocess.run(
-            ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
-            check=False, capture_output=True,
-        )
-        subprocess.run(
-            ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
-            check=False, capture_output=True,
-        )
+        _restore_wg_perms("post-save")
 
     try:
         await asyncio.to_thread(_apply)
@@ -1549,14 +1551,20 @@ async def wg_remove_peer(node_name: str) -> dict:
             ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
             check=False, capture_output=True,
         )
-        subprocess.run(
+        r1 = subprocess.run(
             ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
             check=False, capture_output=True,
         )
-        subprocess.run(
+        r2 = subprocess.run(
             ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
             check=False, capture_output=True,
         )
+        if r1.returncode != 0 or r2.returncode != 0:
+            logger.error(
+                f"wg_remove_peer: sudo permission restore failed — "
+                f"chown rc={r1.returncode} stderr={r1.stderr.decode().strip()!r} | "
+                f"chmod rc={r2.returncode} stderr={r2.stderr.decode().strip()!r}"
+            )
 
     try:
         await asyncio.to_thread(_remove)

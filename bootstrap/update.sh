@@ -67,6 +67,15 @@ update_local() {
         chmod 750 /etc/wireguard 2>/dev/null || true
     fi
 
+    # Refresh sudoers rule — idempotent, picks up any changes since initial install
+    if [ -d /etc/sudoers.d ]; then
+        cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/chown root\:unvara /etc/wireguard/wg0.conf, /bin/chmod 660 /etc/wireguard/wg0.conf
+SUDOERS
+        chmod 440 /etc/sudoers.d/unvara-wg
+        ok "WireGuard sudoers rule refreshed"
+    fi
+
     step "Installing/upgrading Python dependencies..."
     "${INSTALL_DIR}/venv/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
     ok "Dependencies up to date"
