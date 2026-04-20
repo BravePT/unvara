@@ -31,6 +31,7 @@
     - { src: "{{ basehub_src }}/core/database.py",    dest: /opt/unvara/core/database.py }
     - { src: "{{ basehub_src }}/core/hmac_auth.py",   dest: /opt/unvara/core/hmac_auth.py }
     - { src: "{{ basehub_src }}/core/preflight.py",   dest: /opt/unvara/core/preflight.py }
+    - { src: "{{ basehub_src }}/VERSION",              dest: /opt/unvara/VERSION }
 
 - name: Copy templates directory
   ansible.builtin.copy:

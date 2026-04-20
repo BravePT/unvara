@@ -212,28 +212,6 @@ def run_preflight(ip: str, password: str) -> PreflightResult:
                 detail="Ansible playbook will install it before fact-gathering.",
             ))
 
-        # ── ubuntu_archive ─────────────────────────────────────────────────
-        if os_id == "ubuntu":
-            # apt uses HTTPS — check port 443 only. Port 80 is often blocked by
-            # VPS providers on fresh installs while apt-get update works fine.
-            code, _, err = _run(
-                client,
-                "timeout 8 bash -c '</dev/tcp/archive.ubuntu.com/443' 2>/dev/null",
-            )
-            if code == 0:
-                result.checks.append(CheckResult(
-                    name="Ubuntu archive",
-                    severity="ok",
-                    message="archive.ubuntu.com is reachable.",
-                ))
-            else:
-                result.checks.append(CheckResult(
-                    name="Ubuntu archive",
-                    severity="warn",
-                    message="Cannot reach archive.ubuntu.com on port 443.",
-                    detail="apt-get update may fail. Check DNS and outbound connectivity.",
-                ))
-
         # ── public_ip ──────────────────────────────────────────────────────
         code, out, _ = _run(
             client,
