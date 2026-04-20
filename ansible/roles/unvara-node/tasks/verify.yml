@@ -34,17 +34,15 @@
     msg: "BaseHub did not come up on port 7700 within 120 seconds"
 
 - name: Check BaseHub /health endpoint
-  ansible.builtin.uri:
-    url: "http://{{ ansible_default_ipv4.address }}:7700/health"
-    method: GET
-    status_code: 200
-    timeout: 10
+  ansible.builtin.shell: >
+    curl -sf http://localhost:7700/health
   register: health_response
+  changed_when: false
 
 - name: Assert health status is ok
   ansible.builtin.assert:
     that:
-      - health_response.json.status == "ok"
+      - (health_response.stdout | from_json).status == "ok"
     fail_msg: >-
       BaseHub /health returned unexpected body:
-      {{ health_response.json | default('no body') }}
+      {{ health_response.stdout | default('no body') }}
