@@ -63,6 +63,13 @@
       PersistentKeepalive = 25
   no_log: true
 
+- name: Set WireGuard directory ownership
+  ansible.builtin.file:
+    path: /etc/wireguard
+    owner: root
+    group: unvara
+    mode: '0750'
+
 - name: Write WireGuard sudoers rule
   ansible.builtin.copy:
     dest: /etc/sudoers.d/unvara-wg

@@ -452,20 +452,26 @@ async def startup() -> None:
         logger.warning(f"wg_cleanup: unexpected error in startup: {exc}")
     # WireGuard config permissions check
     wg_conf = Path("/etc/wireguard/wg0.conf")
-    if wg_conf.exists():
-        try:
-            import grp
-            stat = wg_conf.stat()
-            unvara_gid = grp.getgrnam("unvara").gr_gid
-            if stat.st_gid != unvara_gid or not (stat.st_mode & 0o020):
-                logger.warning(
-                    "WireGuard config permissions incorrect — "
-                    "the unvara user cannot write to wg0.conf. "
-                    "Run: chown root:unvara /etc/wireguard/wg0.conf "
-                    "&& chmod 660 /etc/wireguard/wg0.conf"
-                )
-        except Exception:
-            pass
+    try:
+        if wg_conf.exists():
+            try:
+                import grp
+                stat = wg_conf.stat()
+                unvara_gid = grp.getgrnam("unvara").gr_gid
+                if stat.st_gid != unvara_gid or not (stat.st_mode & 0o020):
+                    logger.warning(
+                        "WireGuard config permissions incorrect — "
+                        "the unvara user cannot write to wg0.conf. "
+                        "Run: chown root:unvara /etc/wireguard/wg0.conf "
+                        "&& chmod 660 /etc/wireguard/wg0.conf"
+                    )
+            except Exception:
+                pass
+    except PermissionError:
+        logger.warning(
+            "/etc/wireguard is not traversable by unvara — "
+            "run: chown root:unvara /etc/wireguard && chmod 750 /etc/wireguard"
+        )
 
 
 # ── response models ────────────────────────────────────────────────────────────
