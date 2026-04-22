@@ -192,6 +192,10 @@ update_remote() {
 
     step "Updating ${name} (${wg_ip})..."
 
+    # Remove stale key, record current one — eliminates MITM warning spam on reinstalled nodes
+    ssh-keygen -f /root/.ssh/known_hosts -R "${wg_ip}" 2>/dev/null || true
+    ssh-keyscan -H "${wg_ip}" >> /root/.ssh/known_hosts 2>/dev/null || true
+
     # Verify rsync is available on remote (standard on Ubuntu, but fail loudly if missing)
     if ! ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
          "root@${wg_ip}" "command -v rsync >/dev/null 2>&1"; then
@@ -368,7 +372,7 @@ if [[ "${MODE}" == "all" ]]; then
 
     section "Cluster Update"
 
-    REMOTE_NODES=$(python3 - "${LOCAL_NAME}" <<'EOF'
+    REMOTE_NODE_LIST=$(python3 - "${LOCAL_NAME}" <<'EOF'
 import json, sys
 
 local_name = sys.argv[1]
@@ -378,21 +382,44 @@ with open('/opt/unvara/config.json') as f:
 
 nodes = cfg.get('known_nodes', [])
 for n in nodes:
-    if n.get('name') != local_name and n.get('wg_ip'):
-        print(f"{n['name']} {n['wg_ip']}")
+    if n.get('name') == local_name:
+        continue
+    wg_ip = n.get('wg_ip', '')
+    if wg_ip:
+        print(f"UPDATE {n['name']} {wg_ip}")
+    else:
+        print(f"SKIP {n['name']} missing wg_ip in config.json")
 EOF
 )
 
-    if [[ -z "${REMOTE_NODES}" ]]; then
-        echo -e "  ${YELLOW}No remote nodes with WireGuard IPs found — skipping cluster update${RESET}"
+    REMOTE_TOTAL=0
+    REMOTE_UPDATED=0
+    REMOTE_SKIPPED=0
+
+    if [[ -z "${REMOTE_NODE_LIST}" ]]; then
+        echo -e "  ${YELLOW}No remote nodes found in config.json${RESET}"
     else
-        while IFS=" " read -r name wg_ip; do
-            update_remote "${name}" "${wg_ip}"
-        done <<< "${REMOTE_NODES}"
+        while IFS=" " read -r action name rest; do
+            REMOTE_TOTAL=$((REMOTE_TOTAL + 1))
+            if [[ "${action}" == "SKIP" ]]; then
+                echo -e "  ${YELLOW}⚠  Skipping ${name}: ${rest}${RESET}"
+                REMOTE_SKIPPED=$((REMOTE_SKIPPED + 1))
+            else
+                update_remote "${name}" "${rest}"
+                REMOTE_UPDATED=$((REMOTE_UPDATED + 1))
+            fi
+        done <<< "${REMOTE_NODE_LIST}"
     fi
 
     echo ""
-    echo -e "${GREEN}${BOLD}✓ All nodes updated to $(cat ${INSTALL_DIR}/VERSION)${RESET}"
+    echo -e "  Updated ${REMOTE_UPDATED} of ${REMOTE_TOTAL} remote nodes"
+    if [[ ${REMOTE_SKIPPED} -gt 0 ]]; then
+        echo -e "  ${YELLOW}⚠  ${REMOTE_SKIPPED} node(s) skipped — check known_nodes entries in config.json${RESET}"
+    fi
+    echo -e "${GREEN}${BOLD}✓ Local + ${REMOTE_UPDATED} remote nodes at $(cat ${INSTALL_DIR}/VERSION)${RESET}"
+    if [[ ${REMOTE_SKIPPED} -gt 0 ]]; then
+        exit 1
+    fi
 
 elif [[ "${MODE}" == "selected" ]]; then
 
