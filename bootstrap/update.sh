@@ -432,7 +432,7 @@ EOF
                 echo -e "  ${YELLOW}⚠  Skipping ${name}: ${rest}${RESET}"
                 REMOTE_SKIPPED=$((REMOTE_SKIPPED + 1))
             else
-                update_remote "${name}" "${rest}"
+                update_remote "${name}" "${rest}" </dev/null
                 REMOTE_UPDATED=$((REMOTE_UPDATED + 1))
             fi
         done <<< "${REMOTE_NODE_LIST}"
