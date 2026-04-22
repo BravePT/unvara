@@ -372,23 +372,46 @@ if [[ "${MODE}" == "all" ]]; then
 
     section "Cluster Update"
 
-    REMOTE_NODE_LIST=$(python3 - "${LOCAL_NAME}" <<'EOF'
-import json, sys
+    REMOTE_NODE_LIST=$("${INSTALL_DIR}/venv/bin/python3" - "${LOCAL_NAME}" <<'EOF'
+import sys
 
 local_name = sys.argv[1]
 
-with open('/opt/unvara/config.json') as f:
-    cfg = json.load(f)
-
-nodes = cfg.get('known_nodes', [])
-for n in nodes:
-    if n.get('name') == local_name:
-        continue
-    wg_ip = n.get('wg_ip', '')
-    if wg_ip:
-        print(f"UPDATE {n['name']} {wg_ip}")
-    else:
-        print(f"SKIP {n['name']} missing wg_ip in config.json")
+# PostgreSQL is the authoritative source; config.json is a stale cache
+try:
+    import psycopg2
+    db_url = None
+    with open('/opt/unvara/data/db.conf') as f:
+        for line in f:
+            if line.strip().startswith('DB_URL='):
+                db_url = line.strip()[len('DB_URL='):]
+                break
+    if not db_url:
+        raise RuntimeError("DB_URL not found")
+    conn = psycopg2.connect(db_url)
+    cur = conn.cursor()
+    cur.execute("SELECT node_name, wg_ip FROM nodes WHERE node_name != %s ORDER BY node_id", (local_name,))
+    rows = cur.fetchall()
+    conn.close()
+    for name, wg_ip in rows:
+        if wg_ip:
+            print(f"UPDATE {name} {wg_ip}")
+        else:
+            print(f"SKIP {name} missing wg_ip in database")
+except Exception as e:
+    # Fall back to config.json if DB is unavailable
+    import json
+    sys.stderr.write(f"DB unavailable ({e}), falling back to config.json\n")
+    with open('/opt/unvara/config.json') as f:
+        cfg = json.load(f)
+    for n in cfg.get('known_nodes', []):
+        if n.get('name') == local_name:
+            continue
+        wg_ip = n.get('wg_ip', '')
+        if wg_ip:
+            print(f"UPDATE {n['name']} {wg_ip}")
+        else:
+            print(f"SKIP {n['name']} missing wg_ip in config.json")
 EOF
 )
 
