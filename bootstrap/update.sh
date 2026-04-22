@@ -165,11 +165,20 @@ with open('${INSTALL_DIR}/config.json') as f:
     sleep 3
 
     step "Verifying health..."
-    if systemctl is-active --quiet "unvara-${NODE_NAME}"; then
-        HEALTH=$(curl -s http://localhost:7700/health)
+    if ! systemctl is-active --quiet "unvara-${NODE_NAME}"; then
+        error "BaseHub ${NODE_NAME} failed to start"
+        journalctl -u "unvara-${NODE_NAME}" -n 20 --no-pager
+        exit 1
+    fi
+    HEALTH=""
+    for i in 1 2 3 4 5; do
+        HEALTH=$(curl -sf http://localhost:7700/health 2>/dev/null) && break
+        sleep 2
+    done
+    if [[ -n "${HEALTH}" ]]; then
         ok "BaseHub ${NODE_NAME} is running — ${HEALTH}"
     else
-        error "BaseHub ${NODE_NAME} failed to start"
+        error "BaseHub ${NODE_NAME} is active but not responding on port 7700"
         journalctl -u "unvara-${NODE_NAME}" -n 20 --no-pager
         exit 1
     fi
