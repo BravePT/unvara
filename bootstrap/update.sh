@@ -316,8 +316,12 @@ fi
 
 # Restart service
 systemctl restart unvara-${name}
-sleep 3
-curl -s http://localhost:7700/health
+HEALTH=""
+for i in 1 2 3 4 5; do
+    HEALTH=\$(curl -sf http://localhost:7700/health 2>/dev/null) && break
+    sleep 2
+done
+echo "\${HEALTH:-no response from port 7700}"
 REMOTE
 
     ok "${name} updated successfully"
@@ -390,7 +394,7 @@ try:
         raise RuntimeError("DB_URL not found")
     conn = psycopg2.connect(db_url)
     cur = conn.cursor()
-    cur.execute("SELECT node_name, wg_ip FROM nodes WHERE node_name != %s ORDER BY node_id", (local_name,))
+    cur.execute("SELECT name, wg_ip FROM nodes WHERE name != %s ORDER BY id", (local_name,))
     rows = cur.fetchall()
     conn.close()
     for name, wg_ip in rows:
