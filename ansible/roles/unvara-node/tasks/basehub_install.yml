@@ -62,6 +62,7 @@
         "node_ip": "{{ ansible_default_ipv4.address }}",
         "wg_ip": "{{ wg_ip }}",
         "role": "{{ node_role }}",
+        "leader": false,
         "hmac_enforce": true
       }
     dest: /opt/unvara/config.json

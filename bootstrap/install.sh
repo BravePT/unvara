@@ -377,6 +377,7 @@ write_config() {
   "node_ip": "${SERVER_IP}",
   "wg_ip": "10.99.0.1",
   "role": "basehub",
+  "leader": true,
   "hmac_enforce": true
 }
 EOF

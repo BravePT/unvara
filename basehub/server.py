@@ -48,7 +48,18 @@ PORT = 7700
 NODE_ROLE = "compute"
 KNOWN_NODE_IPS: list[str] = ["127.0.0.1"]
 BASEHUB_PORT = 7700
-_LEADER_WG_IP = "10.99.0.1"
+_LEADER_WG_IP = "10.99.0.1"   # fallback when DB is unavailable
+
+
+def _get_leader_wg_ip() -> str:
+    """Return the WG IP of the preferred leader from DB, falling back to the constant."""
+    try:
+        leader = database.get_leader()
+        if leader and leader.get("wg_ip"):
+            return leader["wg_ip"]
+    except Exception:
+        pass
+    return _LEADER_WG_IP
 _EMERGENCY_PORT = 65456
 _WATCHDOG_INTERVAL = 300          # 5 minutes between leader health checks
 _WATCHDOG_FAIL_THRESHOLD = 2      # consecutive failures before emergency access opens
@@ -462,19 +473,20 @@ async def _watchdog_loop() -> None:
     while True:
         try:
             cfg = _load_config()
-            my_wg_ip = cfg.get("wg_ip", "")
             # Only non-leaders run the watchdog
-            if not my_wg_ip or my_wg_ip == _LEADER_WG_IP:
+            if cfg.get("leader", False):
                 await asyncio.sleep(_WATCHDOG_INTERVAL)
                 continue
+
+            leader_wg_ip = _get_leader_wg_ip()
 
             # Check leader /health
             leader_alive = False
             try:
                 headers = _sign_request("GET", "/health")
-                async with _async_client(_LEADER_WG_IP, 8.0) as client:
+                async with _async_client(leader_wg_ip, 8.0) as client:
                     resp = await client.get(
-                        f"http://{_LEADER_WG_IP}:{BASEHUB_PORT}/health",
+                        f"http://{leader_wg_ip}:{BASEHUB_PORT}/health",
                         headers=headers,
                     )
                     leader_alive = resp.status_code == 200
@@ -627,6 +639,7 @@ async def startup() -> None:
             node_id=cfg["node_id"],
             wg_ip=cfg.get("wg_ip", ""),
             wg_public_key=cfg.get("wg_public_key", ""),
+            is_leader=bool(cfg.get("leader", False)),
         )
     except Exception as exc:
         logger.warning(f"Local node registration skipped: {exc}")
@@ -638,16 +651,13 @@ async def startup() -> None:
             logger.info("Migrated ssh_public_key from config.json to ssh_keys table")
     except Exception as exc:
         logger.warning(f"SSH key migration skipped: {exc}")
-    # HMAC secret migration: BaseHub 1 is the trust anchor and provisions
-    # secrets for any node missing one. Non-leader nodes just refresh their
-    # own secret on disk from the peer map written by Ansible.
-    #
-    # Leader detection uses wg_ip — node_id is hardcoded to 1 in the onboarded
-    # config.json template, so it cannot be used to distinguish the leader.
+    # HMAC secret migration: the leader is the trust anchor and provisions
+    # secrets for any node missing one. Non-leader nodes refresh their own
+    # secret on disk from the peer map written by Ansible.
     try:
         cfg       = _load_config()
         my_name   = cfg.get("node_name") or ""
-        is_leader = cfg.get("wg_ip") == "10.99.0.1"
+        is_leader = bool(cfg.get("leader", False))
 
         if is_leader:
             all_nodes = database.get_nodes()
@@ -1259,6 +1269,8 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
     is_local   = record["name"] == local_name or record["ip"] == local_ip
 
     node_data: dict
+    is_leader = bool(record.get("is_leader", False))
+
     if is_local:
         info = _collect_node_info()
         node_data = {
@@ -1267,6 +1279,7 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
             "role":        info.role,
             "reachable":   True,
             "is_local":    True,
+            "is_leader":   is_leader,
             "cpu_percent": info.cpu_percent,
             "ram":         info.ram.model_dump(),
             "disk":        info.disk.model_dump(),
@@ -1290,6 +1303,7 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
                         "role":        data.get("role", record["role"]),
                         "reachable":   True,
                         "is_local":    False,
+                        "is_leader":   is_leader,
                         "cpu_percent": data.get("cpu_percent"),
                         "ram":         data.get("ram"),
                         "disk":        data.get("disk"),
@@ -1305,6 +1319,7 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
                 "role":        record["role"],
                 "reachable":   False,
                 "is_local":    False,
+                "is_leader":   is_leader,
                 "cpu_percent": None,
                 "ram":         None,
                 "disk":        None,
@@ -1788,6 +1803,28 @@ async def wg_peers() -> list[dict]:
     except Exception as exc:
         logger.warning(f"wg_peers: DB unavailable: {exc}")
         return []
+
+
+# ── cluster leader ─────────────────────────────────────────────────────────────
+
+@app.get("/api/cluster/leader")
+async def cluster_leader() -> JSONResponse:
+    """Return the preferred leader's identity from the database.
+
+    Read-only — no promotion logic. Returns 404 if no leader is recorded yet
+    (e.g. fresh install before first restart after 0.4.7 deploy).
+    """
+    try:
+        leader = database.get_leader()
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    if leader is None:
+        return JSONResponse({"error": "no leader recorded"}, status_code=404)
+    return JSONResponse({
+        "name":    leader["name"],
+        "wg_ip":   leader.get("wg_ip", ""),
+        "status":  leader.get("status", "unknown"),
+    })
 
 
 # ── cluster secrets sync ───────────────────────────────────────────────────────

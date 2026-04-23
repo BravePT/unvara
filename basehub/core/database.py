@@ -85,6 +85,7 @@ def init_db() -> None:
             # safe migration — adds columns to existing tables
             cur.execute("ALTER TABLE nodes ADD COLUMN IF NOT EXISTS wg_ip VARCHAR(20)")
             cur.execute("ALTER TABLE nodes ADD COLUMN IF NOT EXISTS wg_public_key VARCHAR(100)")
+            cur.execute("ALTER TABLE nodes ADD COLUMN IF NOT EXISTS is_leader BOOLEAN NOT NULL DEFAULT false")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS onboarding_jobs (
                     id             UUID PRIMARY KEY,
@@ -169,7 +170,7 @@ def init_db() -> None:
 # ── nodes ──────────────────────────────────────────────────────────────────────
 
 def register_local_node(name: str, ip: str, role: str, node_id: int,
-                        wg_ip: str, wg_public_key: str) -> None:
+                        wg_ip: str, wg_public_key: str, is_leader: bool = False) -> None:
     """Register the local BaseHub node using its known identity from config.json.
 
     Uses an explicit node_id so assign_node_identity() cannot assign the same
@@ -179,20 +180,21 @@ def register_local_node(name: str, ip: str, role: str, node_id: int,
     with _connect() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                INSERT INTO nodes (id, name, ip, role, status, wg_ip, wg_public_key)
-                VALUES (%s, %s, %s, %s, 'alive', %s, %s)
+                INSERT INTO nodes (id, name, ip, role, status, wg_ip, wg_public_key, is_leader)
+                VALUES (%s, %s, %s, %s, 'alive', %s, %s, %s)
                 ON CONFLICT (name) DO UPDATE
                   SET ip            = EXCLUDED.ip,
                       role          = EXCLUDED.role,
                       status        = 'alive',
                       wg_ip         = EXCLUDED.wg_ip,
                       wg_public_key = EXCLUDED.wg_public_key,
+                      is_leader     = EXCLUDED.is_leader,
                       last_seen     = now()
-            """, (node_id, name, ip, role, wg_ip, wg_public_key or ""))
+            """, (node_id, name, ip, role, wg_ip, wg_public_key or "", is_leader))
             # Advance the sequence so the next auto-assigned id starts above node_id
             cur.execute("SELECT setval('nodes_id_seq', (SELECT MAX(id) FROM nodes))")
         conn.commit()
-    logger.info(f"Local node registered in DB: {name} id={node_id} wg_ip={wg_ip}")
+    logger.info(f"Local node registered in DB: {name} id={node_id} wg_ip={wg_ip} is_leader={is_leader}")
 
 
 def register_node(name: str, ip: str, role: str) -> None:
@@ -217,10 +219,22 @@ def get_nodes() -> list[dict]:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
                 SELECT id, name, ip, role, status, registered_at, last_seen,
-                       wg_ip, wg_public_key
+                       wg_ip, wg_public_key, is_leader
                 FROM nodes ORDER BY id
             """)
             return [dict(row) for row in cur.fetchall()]
+
+
+def get_leader() -> dict | None:
+    """Return the node marked as preferred leader, or None if none is set."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT id, name, ip, wg_ip, role, status, last_seen, is_leader
+                FROM nodes WHERE is_leader = true LIMIT 1
+            """)
+            row = cur.fetchone()
+            return dict(row) if row else None
 
 
 def assign_node_identity(name: str, ip: str, role: str) -> dict:
@@ -311,7 +325,7 @@ def get_node_by_name(name: str) -> dict | None:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
                 SELECT id, name, ip, role, status, registered_at, last_seen,
-                       wg_ip, wg_public_key
+                       wg_ip, wg_public_key, is_leader
                 FROM nodes WHERE name = %s
             """, (name,))
             row = cur.fetchone()

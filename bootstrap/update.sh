@@ -144,15 +144,23 @@ SERVICE
     "${INSTALL_DIR}/venv/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
     ok "Dependencies up to date"
 
-    # Enable HMAC enforcement on existing installs (idempotent)
+    # Idempotent config.json migrations
     python3 -c "
 import json
 p='${INSTALL_DIR}/config.json'
 with open(p) as f: c = json.load(f)
+changed = False
 if not c.get('hmac_enforce'):
     c['hmac_enforce'] = True
-    with open(p, 'w') as f: json.dump(c, f, indent=2)
+    changed = True
     print('  → hmac_enforce enabled in config.json')
+# 0.4.7: mark BaseHub 1 as preferred leader (wg_ip 10.99.0.1 = node 1)
+if 'leader' not in c:
+    c['leader'] = c.get('wg_ip') == '10.99.0.1'
+    changed = True
+    print(f'  → leader={c[\"leader\"]} set in config.json')
+if changed:
+    with open(p, 'w') as f: json.dump(c, f, indent=2)
 "
 
     step "Restarting BaseHub service..."
@@ -241,13 +249,19 @@ set -euo pipefail
 # Dependencies
 ${INSTALL_DIR}/venv/bin/pip install --quiet -r ${INSTALL_DIR}/requirements.txt
 
-# HMAC enforcement
+# Idempotent config.json migrations
 python3 -c "
 import json
 p='${INSTALL_DIR}/config.json'
 with open(p) as f: c = json.load(f)
+changed = False
 if not c.get('hmac_enforce'):
     c['hmac_enforce'] = True
+    changed = True
+if 'leader' not in c:
+    c['leader'] = False
+    changed = True
+if changed:
     with open(p, 'w') as f: json.dump(c, f, indent=2)
 "
 
