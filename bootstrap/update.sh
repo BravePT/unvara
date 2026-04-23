@@ -403,19 +403,7 @@ try:
         else:
             print(f"SKIP {name} missing wg_ip in database")
 except Exception as e:
-    # Fall back to config.json if DB is unavailable
-    import json
-    sys.stderr.write(f"DB unavailable ({e}), falling back to config.json\n")
-    with open('/opt/unvara/config.json') as f:
-        cfg = json.load(f)
-    for n in cfg.get('known_nodes', []):
-        if n.get('name') == local_name:
-            continue
-        wg_ip = n.get('wg_ip', '')
-        if wg_ip:
-            print(f"UPDATE {n['name']} {wg_ip}")
-        else:
-            print(f"SKIP {n['name']} missing wg_ip in config.json")
+    sys.stderr.write(f"DB unavailable ({e}) — cannot enumerate remote nodes\n")
 EOF
 )
 
@@ -441,7 +429,7 @@ EOF
     echo ""
     echo -e "  Updated ${REMOTE_UPDATED} of ${REMOTE_TOTAL} remote nodes"
     if [[ ${REMOTE_SKIPPED} -gt 0 ]]; then
-        echo -e "  ${YELLOW}⚠  ${REMOTE_SKIPPED} node(s) skipped — check known_nodes entries in config.json${RESET}"
+        echo -e "  ${YELLOW}⚠  ${REMOTE_SKIPPED} node(s) skipped — check nodes table in database${RESET}"
     fi
     echo -e "${GREEN}${BOLD}✓ Local + ${REMOTE_UPDATED} remote nodes at $(cat ${INSTALL_DIR}/VERSION)${RESET}"
     if [[ ${REMOTE_SKIPPED} -gt 0 ]]; then
@@ -457,24 +445,35 @@ elif [[ "${MODE}" == "selected" ]]; then
 
     for target_name in "${SELECTED_NODES[@]}"; do
         # Look up wg_ip for the named node
-        NODE_INFO=$(python3 - "${target_name}" <<'EOF'
-import json, sys
-
-target = sys.argv[1]
-
-with open('/opt/unvara/config.json') as f:
-    cfg = json.load(f)
-
-for n in cfg.get('known_nodes', []):
-    if n.get('name') == target:
-        wg_ip = n.get('wg_ip', '')
-        if wg_ip:
-            print(f"{n['name']} {wg_ip}")
-        break
+        NODE_INFO=$("${INSTALL_DIR}/venv/bin/python3" - "${target_name}" <<'EOF'
+import sys
+try:
+    import psycopg2
+    db_url = None
+    with open('/opt/unvara/data/db.conf') as f:
+        for line in f:
+            if line.strip().startswith('DB_URL='):
+                db_url = line.strip()[len('DB_URL='):]
+                break
+    if not db_url:
+        raise RuntimeError("DB_URL not found")
+    conn = psycopg2.connect(db_url)
+    cur = conn.cursor()
+    cur.execute("SELECT name, wg_ip FROM nodes WHERE name = %s", (sys.argv[1],))
+    row = cur.fetchone()
+    conn.close()
+    if row and row[1]:
+        print(f"{row[0]} {row[1]}")
+    elif row:
+        sys.stderr.write(f"Node '{sys.argv[1]}' has no WireGuard IP in database\n")
+    else:
+        sys.stderr.write(f"Node '{sys.argv[1]}' not found in database\n")
+except Exception as e:
+    sys.stderr.write(f"DB unavailable ({e})\n")
 EOF
 )
         if [[ -z "${NODE_INFO}" ]]; then
-            error "Node '${target_name}' not found in config.json or has no WireGuard IP — skipping"
+            error "Node '${target_name}' not found in database or has no WireGuard IP — skipping"
             continue
         fi
         read -r name wg_ip <<< "${NODE_INFO}"

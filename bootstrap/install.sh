@@ -375,13 +375,9 @@ write_config() {
   "node_name": "${NODE_NAME}",
   "node_id": 1,
   "node_ip": "${SERVER_IP}",
-  "ssh_public_key": "",
   "wg_ip": "10.99.0.1",
-  "wg_public_key": "",
-  "hmac_enforce": true,
-  "known_nodes": [
-    {"name": "${NODE_NAME}", "id": 1, "ip": "${SERVER_IP}", "wg_ip": "10.99.0.1", "wg_public_key": ""}
-  ]
+  "role": "basehub",
+  "hmac_enforce": true
 }
 EOF
     chmod 600 "${BASEHUB_INSTALL_DIR}/config.json"
@@ -600,10 +596,6 @@ with open('/opt/unvara/config.json') as f:
     c = json.load(f)
 c['wg_public_key'] = '${WG_PUBKEY}'
 c['wg_ip'] = '10.99.0.1'
-for n in c.get('known_nodes', []):
-    if n.get('name') == c.get('node_name'):
-        n['wg_ip'] = '10.99.0.1'
-        n['wg_public_key'] = '${WG_PUBKEY}'
 with open('/opt/unvara/config.json', 'w') as f:
     json.dump(c, f, indent=2)
 "

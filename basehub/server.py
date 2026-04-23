@@ -884,14 +884,6 @@ def _save_config(updates: dict) -> None:
     tmp.rename(CONFIG_PATH)
 
 
-def _remove_from_config(node_name: str) -> None:
-    """Remove a node from config.json known_nodes by name."""
-    config = _load_config()
-    config["known_nodes"] = [
-        n for n in config.get("known_nodes", []) if n.get("name") != node_name
-    ]
-    _save_config(config)
-
 
 def _primary_ip() -> str:
     for addrs in psutil.net_if_addrs().values():
@@ -942,8 +934,7 @@ async def _collect_cluster() -> ClusterInfo:
     try:
         node_records = [n for n in database.get_nodes() if n.get("ip")]
     except Exception:
-        config = _load_config()
-        node_records = [n for n in config.get("known_nodes", []) if n.get("ip")]
+        node_records = []
     if not node_records:
         node_records = [{"ip": ip} for ip in KNOWN_NODE_IPS]
     logger.info(f"check_nodes called with: {[n['ip'] for n in node_records]!r}")
@@ -987,16 +978,6 @@ async def _collect_all_nodes() -> list[dict]:
             seen_names.add(n["name"])
     except Exception:
         pass
-    for n in config.get("known_nodes", []):
-        name = n.get("name", "")
-        if name and name not in seen_names:
-            all_records.append({
-                "name":  name,
-                "ip":    n.get("ip", ""),
-                "role":  n.get("role", "compute"),
-                "wg_ip": n.get("wg_ip") or "",
-            })
-            seen_names.add(name)
     # Ensure local node is present even on a fresh install
     if local_name and local_name not in seen_names:
         all_records.insert(0, {"name": local_name, "ip": local_ip, "role": config.get("role", NODE_ROLE)})
@@ -1087,17 +1068,6 @@ def _get_node_stubs() -> list[dict]:
             seen_names.add(n["name"])
     except Exception:
         pass
-    for n in config.get("known_nodes", []):
-        name = n.get("name", "")
-        if name and name not in seen_names:
-            stubs.append({
-                "name":     name,
-                "ip":       n.get("ip", ""),
-                "role":     n.get("role", "compute"),
-                "wg_ip":    n.get("wg_ip") or "",
-                "is_local": name == local_name,
-            })
-            seen_names.add(name)
     if local_name and local_name not in seen_names:
         stubs.insert(0, {
             "name":     local_name,
@@ -1199,8 +1169,11 @@ _NODE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9\-]{0,10}[a-z0-9]$")
 
 @app.get("/nodes/check-name")
 async def nodes_check_name(name: str) -> dict:
-    config = _load_config()
-    taken = {n.get("name") for n in config.get("known_nodes", [])}
+    try:
+        existing = database.get_nodes()
+        taken = {n["name"] for n in existing}
+    except Exception:
+        taken = set()
     if name in taken:
         return {"available": False, "reason": "name already taken"}
     return {"available": True}
@@ -1218,9 +1191,6 @@ async def nodes_page(request: Request) -> HTMLResponse:
 
 @app.get("/nodes/table", response_class=HTMLResponse)
 async def nodes_table(request: Request) -> HTMLResponse:
-    # DB first (provides wg_ip so heartbeat uses the WireGuard tunnel),
-    # config.json fills any gaps for nodes not yet registered in the DB.
-    seen_names: set[str] = set()
     node_records: list[dict] = []
     try:
         for n in database.get_nodes():
@@ -1231,18 +1201,8 @@ async def nodes_table(request: Request) -> HTMLResponse:
                     "role":  n.get("role", "compute"),
                     "wg_ip": n.get("wg_ip") or "",
                 })
-                seen_names.add(n["name"])
     except Exception:
         pass
-    config = _load_config()
-    for n in config.get("known_nodes", []):
-        if n.get("name") not in seen_names and n.get("ip"):
-            node_records.append({
-                "name":  n.get("name", ""),
-                "ip":    n.get("ip", ""),
-                "role":  n.get("role", "compute"),
-                "wg_ip": n.get("wg_ip") or "",
-            })
     statuses: dict[str, str] = {}
     if node_records:
         statuses = await asyncio.to_thread(check_nodes, node_records, BASEHUB_PORT)
@@ -1288,18 +1248,6 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
             }
     except Exception:
         pass
-    if record is None:
-        cfg = _load_config()
-        raw = next(
-            (n for n in cfg.get("known_nodes", []) if n.get("name") == node_name), None
-        )
-        if raw:
-            record = {
-                "name":  node_name,
-                "ip":    raw.get("ip", ""),
-                "role":  raw.get("role", "compute"),
-                "wg_ip": raw.get("wg_ip") or "",
-            }
     if record is None:
         return HTMLResponse(
             '<div class="node-card"><p class="msg-err">Node not found.</p></div>',
@@ -1384,19 +1332,6 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
         pass
 
     if node is None:
-        config = _load_config()
-        raw = next((n for n in config.get("known_nodes", []) if n.get("name") == node_name), None)
-        if raw:
-            node = {
-                "name":          raw.get("name"),
-                "ip":            raw.get("ip", ""),
-                "role":          raw.get("role", "compute"),
-                "status":        "unknown",
-                "registered_at": None,
-                "last_seen":     None,
-            }
-
-    if node is None:
         return HTMLResponse(
             '<div style="padding:40px;"><p class="msg-err">Node not found.</p>'
             '<a href="/nodes" style="color:#58a6ff;">← Back to Nodes</a></div>',
@@ -1465,12 +1400,7 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
         pass
 
     if node is None:
-        # also check config.json so we can still clean up nodes not in DB
-        config = _load_config()
-        raw = next((n for n in config.get("known_nodes", []) if n.get("name") == node_name), None)
-        if raw is None:
-            return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
-        node = {"name": node_name, "ip": raw.get("ip", ""), "status": "unknown"}
+        return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
 
     # Live reachability check — don't trust the DB status field (may be stale)
     is_local = node.get("name") == _load_config().get("node_name")
@@ -1546,12 +1476,6 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
     except Exception as exc:
         logger.warning(f"node_delete: peer_secrets propagation failed: {exc}")
 
-    # Remove from config.json known_nodes
-    try:
-        _remove_from_config(node_name)
-    except Exception as exc:
-        logger.warning(f"node_delete: config.json update failed for {node_name}: {exc}")
-
     actor = getattr(request.state, "session_user", {}).get("u", "unknown")
     database.log_audit(
         actor=actor, actor_ip=_request_ip(request),
@@ -1610,13 +1534,7 @@ async def nodes_add(
                 f'remove it first via the node detail page.</p>'
             )
     except Exception:
-        config = _load_config()
-        known = config.get("known_nodes", [])
-        if any(n.get("name") == node_name for n in known):
-            return HTMLResponse(
-                f'<p class="msg-err">Node "{node_name}" is already registered — '
-                f'remove it first via the node detail page.</p>'
-            )
+        pass
 
     actor = getattr(request.state, "session_user", {}).get("u", "unknown")
 

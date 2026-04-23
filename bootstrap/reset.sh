@@ -90,22 +90,6 @@ ok "System user removed"
 
 step "Cleaning up SSH known_hosts..."
 
-# read known node IPs from config.json before wiping it
-if [ -f /opt/unvara/config.json ]; then
-    NODE_IPS=$(python3 -c "
-import json
-with open('/opt/unvara/config.json') as f:
-    c = json.load(f)
-for n in c.get('known_nodes', []):
-    if n.get('ip'):
-        print(n['ip'])
-" 2>/dev/null)
-
-    for ip in $NODE_IPS; do
-        ssh-keygen -f "/root/.ssh/known_hosts" -R "$ip" 2>/dev/null || true
-        ok "Removed known_hosts entry for $ip"
-    done
-fi
 
 # also clean WireGuard IPs
 for wg_ip in $(seq 2 20); do
