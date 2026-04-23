@@ -8,7 +8,7 @@
       <span class="status-dot {% if node.reachable %}alive{% else %}unreachable{% endif %}"></span>
       <a href="/nodes/{{ node.name }}" class="node-card-name">{{ node.name }}</a>
       {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
-      {% if node.is_leader %}<span class="leader-badge">Leader</span>{% else %}<span class="standby-badge">Standby</span>{% endif %}
+      {% if node.is_leader %}<span class="leader-badge">Leader</span>{% endif %}
     </div>
     <span class="role-badge">{{ node.role }}</span>
   </div>

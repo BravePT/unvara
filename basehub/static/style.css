@@ -563,19 +563,6 @@ body {
   flex-shrink: 0;
 }
 
-.standby-badge {
-  background: rgba(139, 148, 158, 0.1);
-  border: 1px solid rgba(139, 148, 158, 0.3);
-  border-radius: 4px;
-  color: #8b949e;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  padding: 1px 6px;
-  text-transform: uppercase;
-  flex-shrink: 0;
-}
-
 .node-card-metrics {
   display: flex;
   flex-direction: column;

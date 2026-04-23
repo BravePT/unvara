@@ -1251,10 +1251,11 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
         row = database.get_node_by_name(node_name)
         if row:
             record = {
-                "name":   row["name"],
-                "ip":     row["ip"],
-                "role":   row.get("role", "compute"),
-                "wg_ip":  row.get("wg_ip") or "",
+                "name":      row["name"],
+                "ip":        row["ip"],
+                "role":      row.get("role", "compute"),
+                "wg_ip":     row.get("wg_ip") or "",
+                "is_leader": bool(row.get("is_leader", False)),
             }
     except Exception:
         pass
