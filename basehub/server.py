@@ -90,14 +90,14 @@ templates.env.globals["version"] = _load_version()
 # ── auth ───────────────────────────────────────────────────────────────────────
 
 def _load_session_secret() -> str:
-    """Read SESSION_SECRET from auth.conf. Falls back to a dev-only insecure value."""
+    """Read SESSION_SECRET from auth.conf. Raises if missing — no insecure fallback."""
     if not SESSION_CONF.exists():
-        return "dev-insecure-placeholder"
+        raise RuntimeError(f"auth.conf not found at {SESSION_CONF} — cannot start without SESSION_SECRET")
     for line in SESSION_CONF.read_text().splitlines():
         line = line.strip()
         if line.startswith("SESSION_SECRET="):
             return line[len("SESSION_SECRET="):]
-    return "dev-insecure-placeholder"
+    raise RuntimeError("SESSION_SECRET not found in auth.conf")
 
 
 def _get_signer() -> URLSafeTimedSerializer:
@@ -121,7 +121,7 @@ def _set_session_cookie(response, username: str, role: str) -> None:
         key=_SESSION_COOKIE,
         value=token,
         httponly=True,
-        samesite="lax",
+        samesite="strict",
         max_age=_SESSION_MAX_AGE,
     )
 
@@ -149,6 +149,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
 SIGNED_PATHS = frozenset({
     "/node",
     "/health",
+    "/api/wg/peer",
     "/api/wg/peers",
     "/api/cluster/secrets/sync",
     "/api/ssh-keys/sync",
@@ -192,7 +193,7 @@ class HMACMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if path not in SIGNED_PATHS:
+        if path not in SIGNED_PATHS and not path.startswith("/api/wg/peer/"):
             return await call_next(request)
 
         # Loopback is trusted — self-to-self requests (update.sh health
@@ -593,25 +594,22 @@ async def _cleanup_stale_wg_peers() -> None:
             logger.warning(f"wg_cleanup: failed to remove peer {pubkey[:20]}…: {exc}")
 
     if stale:
+        # Restore permissions and remove stale peer blocks directly from wg0.conf —
+        # no wg-quick save (it unconditionally resets wg0.conf to root:root 600)
         try:
-            await asyncio.to_thread(
-                subprocess.run,
-                ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
-                capture_output=True, check=False,
-            )
-            # wg-quick save rewrites the file as root:root 600 — restore group write
-            await asyncio.to_thread(
-                subprocess.run,
+            for _cmd in (
                 ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
-                capture_output=True, check=False,
-            )
-            await asyncio.to_thread(
-                subprocess.run,
                 ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
-                capture_output=True, check=False,
-            )
+            ):
+                await asyncio.to_thread(
+                    subprocess.run, _cmd, capture_output=True, check=False,
+                )
+            if WG_CONF.exists():
+                content = WG_CONF.read_text()
+                parts = re.split(r'(?=\n\[Peer\])', content)
+                WG_CONF.write_text("".join(p for p in parts if not any(k in p for k in stale)))
         except Exception as exc:
-            logger.warning(f"wg_cleanup: wg-quick save failed: {exc}")
+            logger.warning(f"wg_cleanup: conf update failed: {exc}")
 
 
 @app.on_event("startup")
@@ -1503,19 +1501,14 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
     wg_public_key = node.get("wg_public_key", "") or ""
     if wg_public_key.strip():
         try:
+            pubkey = wg_public_key.strip()
             await asyncio.to_thread(
                 subprocess.run,
-                ["sudo", "/usr/bin/wg", "set", "wg0", "peer", wg_public_key.strip(), "remove"],
+                ["sudo", "/usr/bin/wg", "set", "wg0", "peer", pubkey, "remove"],
                 check=False,
                 capture_output=True,
             )
-            await asyncio.to_thread(
-                subprocess.run,
-                ["sudo", "/usr/bin/wg-quick", "save", "wg0"],
-                check=False,
-                capture_output=True,
-            )
-            # wg-quick save rewrites the file as root:root 600 — restore group write
+            # Remove peer block from wg0.conf directly — no wg-quick save (it resets to root:root 600)
             for _cmd in (
                 ["sudo", "/bin/chown", "root:unvara", "/etc/wireguard/wg0.conf"],
                 ["sudo", "/bin/chmod", "660", "/etc/wireguard/wg0.conf"],
@@ -1523,6 +1516,10 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
                 await asyncio.to_thread(
                     subprocess.run, _cmd, check=False, capture_output=True,
                 )
+            if WG_CONF.exists():
+                content = WG_CONF.read_text()
+                parts = re.split(r'(?=\n\[Peer\])', content)
+                WG_CONF.write_text("".join(p for p in parts if pubkey not in p))
             logger.info(f"node_delete: WireGuard peer removed for {node_name}")
         except Exception as exc:
             logger.warning(f"node_delete: WireGuard peer removal failed for {node_name}: {exc}")
@@ -1941,6 +1938,9 @@ async def audit_sync(request: Request) -> JSONResponse:
         return JSONResponse({"error": "bad json"}, status_code=400)
 
     try:
+        # Prefer the HMAC-verified sender header over the payload field — a
+        # compromised peer cannot forge the header after signature verification.
+        hmac_sender = request.headers.get(hmac_auth.NODE_HEADER)
         database.log_audit_external(
             timestamp=entry.get("timestamp", datetime.now(timezone.utc).isoformat()),
             actor=entry.get("actor", "system"),
@@ -1949,7 +1949,7 @@ async def audit_sync(request: Request) -> JSONResponse:
             target=entry.get("target"),
             details=entry.get("details"),
             success=entry.get("success", True),
-            source_node=entry.get("source_node"),
+            source_node=hmac_sender or entry.get("source_node"),
         )
     except Exception as exc:
         logger.warning(f"audit_sync: insert failed: {exc}")

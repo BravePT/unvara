@@ -176,13 +176,12 @@ def _run_job(job: OnboardingJob, password: str) -> None:
             raise RuntimeError("No SSH public keys configured — complete setup first")
 
         config              = _load_config()
-        basehub1_public_ip  = config.get("node_ip", "")
-        basehub1_api        = f"http://{basehub1_public_ip}:7700" if basehub1_public_ip else ""
+        basehub1_api        = "http://127.0.0.1:7700"
         basehub1_pubkey     = _read_wg_pubkey()
         basehub1_token      = _read_auth_token()
 
         logger.info(
-            f"[{job.job_id}] basehub1_api = {basehub1_api} (from config.json node_ip)"
+            f"[{job.job_id}] basehub1_api = {basehub1_api} (loopback — Ansible runs on BaseHub 1)"
         )
 
         if log_file:

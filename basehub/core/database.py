@@ -382,9 +382,8 @@ def update_last_login(username: str) -> None:
 
 # ── jobs ───────────────────────────────────────────────────────────────────────
 
-def create_job(node_name: str, node_ip: str, node_role: str) -> str:
-    """Insert a new onboarding job and return its UUID."""
-    job_id = str(uuid.uuid4())
+def create_job(job_id: str, node_name: str, node_ip: str, node_role: str) -> None:
+    """Insert a new onboarding job with the given id."""
     with _connect() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -392,7 +391,6 @@ def create_job(node_name: str, node_ip: str, node_role: str) -> str:
                 VALUES (%s, %s, %s, %s, 'pending', now())
             """, (job_id, node_name, node_ip, node_role))
         conn.commit()
-    return job_id
 
 
 def update_job_status(job_id: str, status: str, error: str | None = None) -> None:
