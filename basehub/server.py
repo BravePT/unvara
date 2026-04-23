@@ -64,6 +64,7 @@ _EMERGENCY_PORT = 65456
 _WATCHDOG_INTERVAL = 300          # 5 minutes between leader health checks
 _WATCHDOG_FAIL_THRESHOLD = 2      # consecutive failures before emergency access opens
 _EMERGENCY_CLOSE_DELAY = 600      # 10 minutes after leader recovery before closing
+_CLUSTER_SYNC_INTERVAL = 300      # 5 minutes between periodic state reconciliation
 _AUTH_KEYS_PATH = Path("/opt/unvara/data/authorized_keys")
 CONFIG_PATH     = Path("/opt/unvara/config.json")
 SESSION_CONF    = Path("/opt/unvara/data/auth.conf")
@@ -163,6 +164,7 @@ SIGNED_PATHS = frozenset({
     "/api/wg/peer",
     "/api/wg/peers",
     "/api/cluster/secrets/sync",
+    "/api/cluster/sync",
     "/api/ssh-keys/sync",
     "/api/audit/sync",
 })
@@ -418,6 +420,77 @@ async def _push_audit_to_peers(entry: dict) -> None:
             database.add_audit_sync_pending(peer["name"], json.dumps(entry_with_source))
         except Exception as exc:
             logger.warning(f"add_audit_sync_pending for {peer['name']}: {exc}")
+
+
+# ── cluster state replication ─────────────────────────────────────────────────
+
+def _serialise_dt(obj: object) -> object:
+    return obj.isoformat() if hasattr(obj, "isoformat") else obj
+
+
+async def _push_cluster_state_to_peers() -> None:
+    """Push full cluster state (nodes + users) to all peers. Leader-only.
+
+    Called on-change (node deleted, user created) and by the periodic sync loop.
+    """
+    cfg = _load_config()
+    if not cfg.get("leader", False):
+        return
+
+    try:
+        version = database.increment_state_version()
+        nodes   = database.get_nodes()
+        users   = database.list_users_for_sync()
+    except Exception as exc:
+        logger.warning(f"_push_cluster_state_to_peers: DB read failed: {exc}")
+        return
+
+    payload = {
+        "state_version": version,
+        "nodes": [
+            {k: _serialise_dt(v) for k, v in n.items()
+             if k not in ("registered_at", "last_seen")}
+            for n in nodes
+        ],
+        "users": [
+            {k: _serialise_dt(v) for k, v in u.items()}
+            for u in users
+        ],
+    }
+    body_bytes = json.dumps(payload).encode()
+    sign_headers = _sign_request("POST", "/api/cluster/sync", body_bytes)
+
+    for peer in await _get_remote_peers():
+        wg_ip = peer["wg_ip"]
+        try:
+            async with _async_client(wg_ip, 8.0) as client:
+                resp = await client.post(
+                    f"http://{wg_ip}:{BASEHUB_PORT}/api/cluster/sync",
+                    content=body_bytes,
+                    headers={**sign_headers, "Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    logger.info(f"Cluster state sync pushed to {peer['name']} (v{version})")
+                else:
+                    logger.warning(
+                        f"Cluster sync to {peer['name']} returned {resp.status_code}"
+                    )
+        except Exception as exc:
+            logger.warning(f"Cluster sync to {peer['name']} failed: {exc}")
+
+
+async def _cluster_sync_loop() -> None:
+    """Periodic cluster state reconciliation. Leader pushes every 5 min."""
+    await asyncio.sleep(60)  # let startup settle before first push
+    while True:
+        await asyncio.sleep(_CLUSTER_SYNC_INTERVAL)
+        try:
+            cfg = _load_config()
+            if not cfg.get("leader", False):
+                continue
+            await _push_cluster_state_to_peers()
+        except Exception as exc:
+            logger.warning(f"_cluster_sync_loop: {exc}")
 
 
 # ── emergency access watchdog ──────────────────────────────────────────────────
@@ -737,6 +810,7 @@ async def startup() -> None:
     # Start background tasks
     asyncio.create_task(_watchdog_loop())
     asyncio.create_task(_audit_sync_flush_loop())
+    asyncio.create_task(_cluster_sync_loop())
     # WireGuard config permissions check
     wg_conf = Path("/etc/wireguard/wg0.conf")
     try:
@@ -1499,6 +1573,7 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
         details={"ip": node.get("ip", "")},
     )
     logger.info(f"node_delete: removed {node_name}")
+    asyncio.create_task(_push_cluster_state_to_peers())
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/nodes"
     return response
@@ -1828,6 +1903,49 @@ async def cluster_leader() -> JSONResponse:
     })
 
 
+# ── cluster state sync ─────────────────────────────────────────────────────────
+
+@app.post("/api/cluster/sync")
+async def cluster_sync(request: Request) -> JSONResponse:
+    """Receive full cluster state (nodes + users) from the leader.
+
+    Called on-change and every 5 min by the leader's _cluster_sync_loop.
+    Standbys upsert all rows and store the received state_version for future
+    divergence detection (0.4.9).
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+
+    nodes   = body.get("nodes", [])
+    users   = body.get("users", [])
+    version = int(body.get("state_version", 0))
+
+    try:
+        database.upsert_nodes_from_sync(nodes)
+    except Exception as exc:
+        logger.warning(f"cluster_sync: upsert_nodes failed: {exc}")
+        return JSONResponse({"error": "nodes upsert failed"}, status_code=500)
+
+    try:
+        database.upsert_users_from_sync(users)
+    except Exception as exc:
+        logger.warning(f"cluster_sync: upsert_users failed: {exc}")
+        return JSONResponse({"error": "users upsert failed"}, status_code=500)
+
+    try:
+        database.set_state_version(version)
+    except Exception as exc:
+        logger.warning(f"cluster_sync: set_state_version failed: {exc}")
+
+    logger.info(
+        f"cluster_sync: applied state v{version} "
+        f"({len(nodes)} nodes, {len(users)} users)"
+    )
+    return JSONResponse({"ok": True, "state_version": version})
+
+
 # ── cluster secrets sync ───────────────────────────────────────────────────────
 
 @app.post("/api/cluster/secrets/sync")
@@ -1971,6 +2089,7 @@ async def login_post(
             actor=username, actor_ip=_request_ip(request),
             action="admin_created", target=username, details={"role": "admin"},
         )
+        asyncio.create_task(_push_cluster_state_to_peers())
         response = RedirectResponse(url="/", status_code=303)
         _set_session_cookie(response, username, "admin")
         return response

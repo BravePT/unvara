@@ -163,6 +163,18 @@ def init_db() -> None:
                     queued_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
                 )
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS cluster_state (
+                    id            INTEGER PRIMARY KEY DEFAULT 1,
+                    state_version INTEGER NOT NULL DEFAULT 0,
+                    CHECK (id = 1)
+                )
+            """)
+            cur.execute("""
+                INSERT INTO cluster_state (id, state_version)
+                VALUES (1, 0)
+                ON CONFLICT (id) DO NOTHING
+            """)
         conn.commit()
     logger.info("Database tables initialised")
 
@@ -235,6 +247,95 @@ def get_leader() -> dict | None:
             """)
             row = cur.fetchone()
             return dict(row) if row else None
+
+
+# ── cluster state replication ──────────────────────────────────────────────────
+
+def get_state_version() -> int:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT state_version FROM cluster_state WHERE id = 1")
+            row = cur.fetchone()
+            return row[0] if row else 0
+
+
+def increment_state_version() -> int:
+    """Atomically increment and return the new state_version. Leader-only."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO cluster_state (id, state_version) VALUES (1, 1)
+                ON CONFLICT (id) DO UPDATE
+                  SET state_version = cluster_state.state_version + 1
+                RETURNING state_version
+            """)
+            version = cur.fetchone()[0]
+        conn.commit()
+    return version
+
+
+def set_state_version(version: int) -> None:
+    """Store the state_version received from the leader. Standby-only."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO cluster_state (id, state_version) VALUES (1, %s)
+                ON CONFLICT (id) DO UPDATE SET state_version = EXCLUDED.state_version
+            """, (version,))
+        conn.commit()
+
+
+def list_users_for_sync() -> list[dict]:
+    """Return all users for inclusion in a cluster state push."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT username, password_hash, role, created_at, last_login FROM users"
+            )
+            return [dict(row) for row in cur.fetchall()]
+
+
+def upsert_nodes_from_sync(nodes: list[dict]) -> None:
+    """Upsert the node registry received from the leader.
+
+    Does not touch registered_at or last_seen — those are local to each node.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            for n in nodes:
+                cur.execute("""
+                    INSERT INTO nodes (name, ip, role, status, wg_ip, wg_public_key, is_leader)
+                    VALUES (%(name)s, %(ip)s, %(role)s, %(status)s,
+                            %(wg_ip)s, %(wg_public_key)s, %(is_leader)s)
+                    ON CONFLICT (name) DO UPDATE SET
+                        ip           = EXCLUDED.ip,
+                        role         = EXCLUDED.role,
+                        status       = EXCLUDED.status,
+                        wg_ip        = EXCLUDED.wg_ip,
+                        wg_public_key= EXCLUDED.wg_public_key,
+                        is_leader    = EXCLUDED.is_leader
+                """, n)
+        conn.commit()
+
+
+def upsert_users_from_sync(users: list[dict]) -> None:
+    """Upsert users received from the leader.
+
+    Does not touch created_at — preserve original timestamp.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            for u in users:
+                cur.execute("""
+                    INSERT INTO users (username, password_hash, role, created_at, last_login)
+                    VALUES (%(username)s, %(password_hash)s, %(role)s,
+                            %(created_at)s, %(last_login)s)
+                    ON CONFLICT (username) DO UPDATE SET
+                        password_hash = EXCLUDED.password_hash,
+                        role          = EXCLUDED.role,
+                        last_login    = EXCLUDED.last_login
+                """, u)
+        conn.commit()
 
 
 def assign_node_identity(name: str, ip: str, role: str) -> dict:
