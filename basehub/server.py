@@ -98,7 +98,6 @@ def _load_version() -> str:
         return "unknown"
 
 templates.env.globals["version"] = _load_version()
-templates.env.globals["cluster_peers"] = lambda: _get_peer_list_for_browser()
 
 
 # ── auth ───────────────────────────────────────────────────────────────────────
@@ -607,23 +606,6 @@ async def _cluster_sync_loop() -> None:
 
 
 # ── UI failover helpers ────────────────────────────────────────────────────────
-
-def _get_peer_list_for_browser() -> list[dict]:
-    """Return non-local nodes as [{name, ip}] for embedding in browser failover JS.
-
-    Ordered by node id so standbys are probed in priority order.
-    """
-    cfg = _load_config()
-    my_name = cfg.get("node_name", "")
-    try:
-        return [
-            {"name": n["name"], "ip": n["ip"]}
-            for n in database.get_nodes()
-            if n["name"] != my_name and n.get("ip")
-        ]
-    except Exception:
-        return []
-
 
 # ── emergency access watchdog ──────────────────────────────────────────────────
 

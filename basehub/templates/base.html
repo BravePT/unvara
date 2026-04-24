@@ -51,45 +51,5 @@
 
   </div>
 
-  <div id="failover-banner" class="cluster-alert cluster-alert-error" style="display:none; position:fixed; bottom:16px; right:16px; left:220px; z-index:1000;">
-    <span class="cluster-alert-icon">&#9888;</span>
-    <span id="failover-msg">This hub is unreachable. Checking standbys&hellip;</span>
-  </div>
-
-  <script>
-    const UV_PEERS = {{ cluster_peers() | tojson }};
-    let _selfFail = 0;
-    let _failoverRunning = false;
-
-    async function _checkSelf() {
-      try {
-        const r = await fetch('/ping', { signal: AbortSignal.timeout(3000) });
-        if (r.ok) { _selfFail = 0; return; }
-      } catch (_) {}
-      _selfFail++;
-      if (_selfFail >= 2 && !_failoverRunning) _tryFailover();
-    }
-
-    async function _tryFailover() {
-      _failoverRunning = true;
-      const banner = document.getElementById('failover-banner');
-      const msg    = document.getElementById('failover-msg');
-      banner.style.display = 'flex';
-      for (const peer of UV_PEERS) {
-        msg.textContent = `Trying ${peer.name}…`;
-        try {
-          await fetch(`http://${peer.ip}:7700/ping`, {
-            mode: 'no-cors',
-            signal: AbortSignal.timeout(3000),
-          });
-          window.location.href = `http://${peer.ip}:7700${window.location.pathname}${window.location.search}`;
-          return;
-        } catch (_) {}
-      }
-      msg.textContent = 'All hubs are unreachable. The cluster may be offline.';
-    }
-
-    setInterval(_checkSelf, 10000);
-  </script>
 </body>
 </html>

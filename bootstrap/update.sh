@@ -283,9 +283,9 @@ if changed:
     with open(p, 'w') as f: json.dump(c, f, indent=2)
 "
 
-# 0.4.9: open BaseHub port publicly for UI failover
-ufw delete allow from 10.99.0.0/24 to any port 7700 proto tcp 2>/dev/null || true
-ufw allow 7700/tcp >/dev/null
+# 0.4.13: restrict BaseHub port to WireGuard subnet only on standbys
+ufw delete allow 7700/tcp 2>/dev/null || true
+ufw allow from 10.99.0.0/16 to any port 7700 proto tcp >/dev/null
 
 # WireGuard sudoers
 cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
