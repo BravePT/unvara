@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime, timezone
 from html import escape
+import hashlib
 import json
 import logging
 import platform
@@ -425,14 +426,55 @@ async def _push_audit_to_peers(entry: dict) -> None:
 
 # ── cluster state replication ─────────────────────────────────────────────────
 
+# Fields excluded from the canonical hash because they drift independently on
+# every node (heartbeat results, local login timestamps) — including them would
+# cause spurious conflict detections.
+_HASH_STABLE_NODE_FIELDS    = ("id", "name", "ip", "role",
+                                "wg_ip", "wg_public_key", "is_leader")
+_HASH_STABLE_USER_FIELDS    = ("username", "password_hash", "role")
+_HASH_STABLE_SSH_KEY_FIELDS = ("name", "public_key", "key_type",
+                                "fingerprint", "added_by", "is_active")
+
+
 def _serialise_dt(obj: object) -> object:
     return obj.isoformat() if hasattr(obj, "isoformat") else obj
 
 
-async def _push_cluster_state_to_peers() -> None:
-    """Push full cluster state (nodes + users) to all peers. Leader-only.
+def _compute_state_hash(nodes: list[dict], users: list[dict],
+                        ssh_keys: list[dict]) -> str:
+    """Canonical SHA-256 of (nodes, users, ssh_keys) — leader-authoritative fields only.
+
+    Determinism: lists are sorted by stable key (nodes by id, users by
+    username, ssh_keys by fingerprint) and JSON is emitted with sorted keys
+    so leader and standby produce identical hashes for identical state.
+    """
+    canon = {
+        "nodes": sorted(
+            [{k: n.get(k) for k in _HASH_STABLE_NODE_FIELDS} for n in nodes],
+            key=lambda n: n.get("id") or 0,
+        ),
+        "users": sorted(
+            [{k: u.get(k) for k in _HASH_STABLE_USER_FIELDS} for u in users],
+            key=lambda u: u.get("username") or "",
+        ),
+        "ssh_keys": sorted(
+            [{k: s.get(k) for k in _HASH_STABLE_SSH_KEY_FIELDS} for s in ssh_keys],
+            key=lambda s: s.get("fingerprint") or "",
+        ),
+    }
+    serialised = json.dumps(canon, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(serialised.encode()).hexdigest()
+
+
+async def _push_cluster_state_to_peers(*, force_peer: str | None = None) -> None:
+    """Push full cluster state (nodes + users + ssh_keys) to all peers. Leader-only.
 
     Called on-change (node deleted, user created) and by the periodic sync loop.
+
+    When force_peer is set, push only to that peer with force=true — used by the
+    conflict-resolution flow to overwrite a divergent standby. Skips peers that
+    have an unresolved conflict in the normal (non-forced) path so the operator
+    must explicitly resolve before sync resumes.
     """
     cfg = _load_config()
     if not cfg.get("leader", False):
@@ -447,27 +489,54 @@ async def _push_cluster_state_to_peers() -> None:
         logger.warning(f"_push_cluster_state_to_peers: DB read failed: {exc}")
         return
 
+    nodes_payload = [
+        {k: _serialise_dt(v) for k, v in n.items()
+         if k not in ("registered_at", "last_seen")}
+        for n in nodes
+    ]
+    users_payload = [
+        {k: _serialise_dt(v) for k, v in u.items()}
+        for u in users
+    ]
+    ssh_keys_payload = [
+        {col: _serialise_dt(val) for col, val in key.items()
+         if col not in ("id", "added_at", "last_used_at")}
+        for key in ssh_keys
+    ]
+
+    state_hash = _compute_state_hash(nodes_payload, users_payload, ssh_keys_payload)
+    try:
+        database.set_state_hash(state_hash)
+    except Exception as exc:
+        logger.warning(f"_push_cluster_state_to_peers: set_state_hash failed: {exc}")
+
     payload = {
         "state_version": version,
-        "nodes": [
-            {k: _serialise_dt(v) for k, v in n.items()
-             if k not in ("registered_at", "last_seen")}
-            for n in nodes
-        ],
-        "users": [
-            {k: _serialise_dt(v) for k, v in u.items()}
-            for u in users
-        ],
-        "ssh_keys": [
-            {col: _serialise_dt(val) for col, val in key.items()
-             if col not in ("id", "added_at", "last_used_at")}
-            for key in ssh_keys
-        ],
+        "state_hash":    state_hash,
+        "nodes":         nodes_payload,
+        "users":         users_payload,
+        "ssh_keys":      ssh_keys_payload,
     }
+    if force_peer:
+        payload["force"] = True
     body_bytes = json.dumps(payload).encode()
     sign_headers = _sign_request("POST", "/api/cluster/sync", body_bytes)
 
-    for peer in await _get_remote_peers():
+    peers = await _get_remote_peers()
+    if force_peer:
+        peers = [p for p in peers if p["name"] == force_peer]
+
+    for peer in peers:
+        if not force_peer:
+            try:
+                if database.has_unresolved_conflict_for(peer["name"]):
+                    logger.info(
+                        f"Cluster sync skipped for {peer['name']}: unresolved conflict"
+                    )
+                    continue
+            except Exception as exc:
+                logger.warning(f"conflict check for {peer['name']}: {exc}")
+
         wg_ip = peer["wg_ip"]
         try:
             async with _async_client(wg_ip, 8.0) as client:
@@ -478,12 +547,49 @@ async def _push_cluster_state_to_peers() -> None:
                 )
                 if resp.status_code == 200:
                     logger.info(f"Cluster state sync pushed to {peer['name']} (v{version})")
+                elif resp.status_code == 409:
+                    await _record_sync_conflict(peer["name"], version, state_hash, resp)
                 else:
                     logger.warning(
                         f"Cluster sync to {peer['name']} returned {resp.status_code}"
                     )
         except Exception as exc:
             logger.warning(f"Cluster sync to {peer['name']} failed: {exc}")
+
+
+async def _record_sync_conflict(peer_name: str, leader_version: int,
+                                leader_hash: str, resp) -> None:
+    """Persist a conflict reported by a peer via 409, log audit, sync to peers."""
+    try:
+        body = resp.json()
+    except Exception:
+        body = {}
+    peer_version = int(body.get("state_version", 0) or 0)
+    peer_hash    = str(body.get("state_hash", "") or "")
+    try:
+        database.record_conflict(
+            peer_name, leader_version, leader_hash, peer_version, peer_hash,
+        )
+    except Exception as exc:
+        logger.warning(f"record_conflict for {peer_name}: {exc}")
+        return
+    logger.warning(
+        f"[CONFLICT] {peer_name} reported divergence: "
+        f"leader v{leader_version} hash={leader_hash[:12]}… "
+        f"peer v{peer_version} hash={peer_hash[:12]}…"
+    )
+    entry = _log_audit(
+        actor="system", actor_ip=None,
+        action="cluster_conflict_detected",
+        target=peer_name,
+        details={
+            "leader_version": leader_version,
+            "leader_hash":    leader_hash,
+            "peer_version":   peer_version,
+            "peer_hash":      peer_hash,
+        },
+    )
+    asyncio.create_task(_push_audit_to_peers(entry))
 
 
 async def _cluster_sync_loop() -> None:
@@ -2072,6 +2178,25 @@ async def cluster_leader() -> JSONResponse:
     })
 
 
+@app.get("/api/cluster/conflicts-status/banner", response_class=HTMLResponse)
+async def cluster_conflicts_status_banner(request: Request) -> HTMLResponse:
+    """HTMX endpoint — amber banner when any cluster conflict is unresolved."""
+    try:
+        count = database.count_unresolved_conflicts()
+    except Exception:
+        return HTMLResponse("")
+    if count == 0:
+        return HTMLResponse("")
+    noun = "conflict" if count == 1 else "conflicts"
+    return HTMLResponse(
+        f'<div class="cluster-alert">'
+        f'<span class="cluster-alert-icon">&#9888;</span>'
+        f'<strong>{count}</strong> unresolved cluster {noun} &mdash; '
+        f'<a href="/cluster/conflicts" style="color:inherit; text-decoration:underline;">review</a>'
+        f'</div>'
+    )
+
+
 @app.get("/api/cluster/leader-status/banner", response_class=HTMLResponse)
 async def cluster_leader_status_banner(request: Request) -> HTMLResponse:
     """HTMX endpoint — returns the leader-unreachable banner HTML or empty string.
@@ -2105,13 +2230,36 @@ async def cluster_leader_status_banner(request: Request) -> HTMLResponse:
 
 # ── cluster state sync ─────────────────────────────────────────────────────────
 
+def _recompute_local_state_hash() -> str:
+    """Build hash inputs from the current DB contents, matching the payload shape."""
+    nodes_local = [
+        {k: _serialise_dt(v) for k, v in n.items()
+         if k not in ("registered_at", "last_seen")}
+        for n in database.get_nodes()
+    ]
+    users_local = [
+        {k: _serialise_dt(v) for k, v in u.items()}
+        for u in database.list_users_for_sync()
+    ]
+    ssh_keys_local = [
+        {col: _serialise_dt(val) for col, val in key.items()
+         if col not in ("id", "added_at", "last_used_at")}
+        for key in database.list_ssh_keys(active_only=False)
+    ]
+    return _compute_state_hash(nodes_local, users_local, ssh_keys_local)
+
+
 @app.post("/api/cluster/sync")
 async def cluster_sync(request: Request) -> JSONResponse:
-    """Receive full cluster state (nodes + users) from the leader.
+    """Receive full cluster state from the leader and apply it locally.
 
     Called on-change and every 5 min by the leader's _cluster_sync_loop.
-    Standbys upsert all rows and store the received state_version for future
-    divergence detection (0.4.9).
+
+    Conflict detection (0.4.11): before applying, compare the incoming
+    (state_version, state_hash) against the local values. If the local state
+    has drifted from what the leader last pushed, reject with HTTP 409 and
+    return the local (version, hash) so the leader can record the conflict.
+    The operator must explicitly resolve before sync resumes.
     """
     try:
         body = await request.json()
@@ -2122,6 +2270,67 @@ async def cluster_sync(request: Request) -> JSONResponse:
     users    = body.get("users", [])
     ssh_keys = body.get("ssh_keys", [])
     version  = int(body.get("state_version", 0))
+    incoming_hash = str(body.get("state_hash", "") or "")
+    force    = bool(body.get("force", False))
+
+    sender = request.headers.get(hmac_auth.NODE_HEADER) or "leader"
+
+    # Drift / divergence check — only when the leader is not forcing an overwrite.
+    if not force:
+        try:
+            local_version = database.get_state_version()
+            stored_hash   = database.get_state_hash()
+            current_hash  = _recompute_local_state_hash()
+        except Exception as exc:
+            logger.warning(f"cluster_sync: conflict pre-check failed: {exc}")
+            local_version, stored_hash, current_hash = 0, None, ""
+
+        drift      = stored_hash is not None and current_hash != stored_hash
+        standby_ahead = version < local_version
+        same_version_divergent = (
+            version == local_version
+            and incoming_hash
+            and stored_hash is not None
+            and incoming_hash != stored_hash
+        )
+
+        if drift or standby_ahead or same_version_divergent:
+            try:
+                database.record_conflict(
+                    sender, version, incoming_hash,
+                    local_version, current_hash,
+                )
+            except Exception as exc:
+                logger.warning(f"cluster_sync: record_conflict failed: {exc}")
+            entry = _log_audit(
+                actor="system", actor_ip=None,
+                action="cluster_conflict_detected",
+                target=sender,
+                details={
+                    "leader_version": version,
+                    "leader_hash":    incoming_hash,
+                    "peer_version":   local_version,
+                    "peer_hash":      current_hash,
+                    "reason": ("drift" if drift else
+                               "standby_ahead" if standby_ahead else
+                               "same_version_divergent"),
+                },
+                success=False,
+            )
+            asyncio.create_task(_push_audit_to_peers(entry))
+            logger.warning(
+                f"[CONFLICT] rejecting sync from {sender}: "
+                f"incoming v{version} hash={incoming_hash[:12]}… "
+                f"local v{local_version} hash={current_hash[:12]}…"
+            )
+            return JSONResponse(
+                {
+                    "error":         "state divergence",
+                    "state_version": local_version,
+                    "state_hash":    current_hash,
+                },
+                status_code=409,
+            )
 
     try:
         database.upsert_nodes_from_sync(nodes)
@@ -2147,9 +2356,27 @@ async def cluster_sync(request: Request) -> JSONResponse:
     except Exception as exc:
         logger.warning(f"cluster_sync: set_state_version failed: {exc}")
 
+    try:
+        database.set_state_hash(_recompute_local_state_hash())
+    except Exception as exc:
+        logger.warning(f"cluster_sync: set_state_hash failed: {exc}")
+
+    if force:
+        try:
+            resolved = database.resolve_conflicts_for(
+                sender, resolution="keep_leader_forced", resolved_by=sender,
+            )
+            if resolved:
+                logger.info(
+                    f"cluster_sync: cleared {resolved} local conflicts after forced apply from {sender}"
+                )
+        except Exception as exc:
+            logger.warning(f"cluster_sync: resolve_conflicts_for failed: {exc}")
+
     logger.info(
         f"cluster_sync: applied state v{version} "
         f"({len(nodes)} nodes, {len(users)} users, {len(ssh_keys)} ssh_keys)"
+        + (" [forced]" if force else "")
     )
     return JSONResponse({"ok": True, "state_version": version})
 
@@ -2426,6 +2653,82 @@ async def audit_page(
             "known_actions": _KNOWN_AUDIT_ACTIONS,
         },
     )
+
+
+# ── cluster conflicts ──────────────────────────────────────────────────────────
+
+@app.get("/cluster/conflicts", response_class=HTMLResponse)
+async def cluster_conflicts_page(request: Request) -> HTMLResponse:
+    """Admin page listing unresolved cluster conflicts.
+
+    Resolve action is only available on the leader — overwriting a standby
+    is a leader operation. Non-leader shows the conflicts for visibility but
+    instructs the operator to resolve on the leader.
+    """
+    if request.state.session_user.get("r") != "admin":
+        return RedirectResponse(url="/", status_code=302)
+    try:
+        conflicts = database.list_unresolved_conflicts()
+    except Exception as exc:
+        logger.error(f"cluster_conflicts_page: DB error: {exc}")
+        conflicts = []
+    for c in conflicts:
+        ts = c.get("detected_at")
+        c["detected_at_fmt"] = (
+            ts.strftime("%Y-%m-%d %H:%M UTC") if ts else "—"
+        )
+        c["leader_hash_short"] = (c.get("leader_hash") or "")[:12]
+        c["peer_hash_short"]   = (c.get("peer_hash")   or "")[:12]
+    cfg = _load_config()
+    return templates.TemplateResponse(
+        request=request,
+        name="conflicts.html",
+        context={
+            "active":    "conflicts",
+            "conflicts": conflicts,
+            "is_leader": bool(cfg.get("leader", False)),
+        },
+    )
+
+
+@app.post("/cluster/conflicts/{peer_name}/resolve", response_class=HTMLResponse)
+async def cluster_conflicts_resolve(
+    request: Request,
+    peer_name: str,
+) -> HTMLResponse:
+    """Resolve a conflict by keeping the leader state — force-push to the peer."""
+    if request.state.session_user.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+
+    cfg = _load_config()
+    if not cfg.get("leader", False):
+        return HTMLResponse(
+            '<p class="msg-err">Conflicts can only be resolved on the leader.</p>',
+            status_code=400,
+        )
+
+    actor = request.state.session_user.get("u", "unknown")
+    try:
+        database.resolve_conflicts_for(
+            peer_name, resolution="keep_leader", resolved_by=actor,
+        )
+    except Exception as exc:
+        logger.error(f"resolve_conflicts_for({peer_name}): {exc}")
+        return HTMLResponse(
+            '<p class="msg-err">Failed to mark conflict resolved.</p>',
+            status_code=500,
+        )
+
+    entry = _log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="cluster_conflict_resolved",
+        target=peer_name,
+        details={"resolution": "keep_leader"},
+    )
+    asyncio.create_task(_push_audit_to_peers(entry))
+    asyncio.create_task(_push_cluster_state_to_peers(force_peer=peer_name))
+
+    return RedirectResponse(url="/cluster/conflicts", status_code=303)
 
 
 # ── settings / ssh keys ────────────────────────────────────────────────────────

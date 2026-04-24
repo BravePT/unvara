@@ -170,11 +170,31 @@ def init_db() -> None:
                     CHECK (id = 1)
                 )
             """)
+            # safe migration — adds state_hash column to existing installs
+            cur.execute("ALTER TABLE cluster_state ADD COLUMN IF NOT EXISTS state_hash TEXT")
             cur.execute("""
                 INSERT INTO cluster_state (id, state_version)
                 VALUES (1, 0)
                 ON CONFLICT (id) DO NOTHING
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS cluster_conflicts (
+                    id              SERIAL PRIMARY KEY,
+                    peer_name       VARCHAR(64)  NOT NULL,
+                    detected_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                    leader_version  INTEGER      NOT NULL,
+                    leader_hash     TEXT         NOT NULL,
+                    peer_version    INTEGER      NOT NULL,
+                    peer_hash       TEXT         NOT NULL,
+                    resolved_at     TIMESTAMPTZ,
+                    resolution      TEXT,
+                    resolved_by     VARCHAR(64)
+                )
+            """)
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_cluster_conflicts_unresolved "
+                "ON cluster_conflicts (peer_name) WHERE resolved_at IS NULL"
+            )
         conn.commit()
     logger.info("Database tables initialised")
 
@@ -283,6 +303,108 @@ def set_state_version(version: int) -> None:
                 ON CONFLICT (id) DO UPDATE SET state_version = EXCLUDED.state_version
             """, (version,))
         conn.commit()
+
+
+def get_state_hash() -> str | None:
+    """Return the stored hash of the last successfully applied cluster state."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT state_hash FROM cluster_state WHERE id = 1")
+            row = cur.fetchone()
+            return row[0] if row else None
+
+
+def set_state_hash(state_hash: str) -> None:
+    """Persist the hash of the current cluster state."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO cluster_state (id, state_version, state_hash)
+                VALUES (1, 0, %s)
+                ON CONFLICT (id) DO UPDATE SET state_hash = EXCLUDED.state_hash
+            """, (state_hash,))
+        conn.commit()
+
+
+# ── cluster conflicts ──────────────────────────────────────────────────────────
+
+def record_conflict(peer_name: str, leader_version: int, leader_hash: str,
+                    peer_version: int, peer_hash: str) -> int | None:
+    """Insert an unresolved conflict row for a peer.
+
+    If an unresolved conflict already exists for this peer, returns its id
+    without inserting a duplicate — avoids a new row on every retry.
+    """
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM cluster_conflicts "
+                "WHERE peer_name = %s AND resolved_at IS NULL LIMIT 1",
+                (peer_name,),
+            )
+            existing = cur.fetchone()
+            if existing:
+                return existing[0]
+            cur.execute("""
+                INSERT INTO cluster_conflicts
+                    (peer_name, leader_version, leader_hash, peer_version, peer_hash)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id
+            """, (peer_name, leader_version, leader_hash, peer_version, peer_hash))
+            new_id = cur.fetchone()[0]
+        conn.commit()
+    return new_id
+
+
+def list_unresolved_conflicts() -> list[dict]:
+    """Return all unresolved conflicts ordered by detection time."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT id, peer_name, detected_at,
+                       leader_version, leader_hash, peer_version, peer_hash
+                FROM cluster_conflicts
+                WHERE resolved_at IS NULL
+                ORDER BY detected_at
+            """)
+            return [dict(row) for row in cur.fetchall()]
+
+
+def has_unresolved_conflict_for(peer_name: str) -> bool:
+    """Return True if peer_name has any unresolved conflict."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM cluster_conflicts "
+                "WHERE peer_name = %s AND resolved_at IS NULL LIMIT 1",
+                (peer_name,),
+            )
+            return cur.fetchone() is not None
+
+
+def count_unresolved_conflicts() -> int:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT count(*) FROM cluster_conflicts WHERE resolved_at IS NULL"
+            )
+            return cur.fetchone()[0]
+
+
+def resolve_conflicts_for(peer_name: str, resolution: str, resolved_by: str) -> int:
+    """Mark all unresolved conflicts for a peer as resolved. Returns rows updated."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                UPDATE cluster_conflicts
+                   SET resolved_at = now(),
+                       resolution  = %s,
+                       resolved_by = %s
+                 WHERE peer_name = %s AND resolved_at IS NULL
+            """, (resolution, resolved_by, peer_name))
+            updated = cur.rowcount
+        conn.commit()
+    return updated
 
 
 def list_users_for_sync() -> list[dict]:

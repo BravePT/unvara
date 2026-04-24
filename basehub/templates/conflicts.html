@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">Cluster Conflicts</div>
+  <div class="page-subtitle">
+    State divergence between the leader and a standby. Resolving keeps the leader state and overwrites the standby.
+  </div>
+</div>
+
+{% if not conflicts %}
+<div class="empty" style="padding:24px;">
+  No conflicts. All standbys are in sync with the leader.
+</div>
+{% else %}
+
+{% if not is_leader %}
+<div class="cluster-alert" style="margin-bottom:16px;">
+  <span class="cluster-alert-icon">&#9888;</span>
+  This node is a standby. Conflicts can only be resolved on the leader.
+</div>
+{% endif %}
+
+<div class="section">
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          <th>Peer</th>
+          <th>Detected</th>
+          <th>Leader</th>
+          <th>Peer</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in conflicts %}
+        <tr>
+          <td><strong>{{ c.peer_name }}</strong></td>
+          <td style="color:#8b949e;">{{ c.detected_at_fmt }}</td>
+          <td style="font-family:'Courier New',monospace; font-size:11px; color:#79c0ff;">
+            v{{ c.leader_version }} &middot; {{ c.leader_hash_short }}…
+          </td>
+          <td style="font-family:'Courier New',monospace; font-size:11px; color:#d29922;">
+            v{{ c.peer_version }} &middot; {{ c.peer_hash_short }}…
+          </td>
+          <td>
+            {% if is_leader %}
+            <form method="post" action="/cluster/conflicts/{{ c.peer_name }}/resolve"
+                  onsubmit="return confirm('Keep leader state? The standby will be overwritten with the leader cluster state.');"
+                  style="margin:0;">
+              <button class="btn-primary" type="submit" style="font-size:12px;">
+                Keep leader state
+              </button>
+            </form>
+            {% else %}
+            <span style="color:#8b949e; font-size:12px;">Resolve on leader</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endif %}
+
+{% endblock %}

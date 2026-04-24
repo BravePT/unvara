@@ -22,6 +22,7 @@
         <li><a href="/" class="nav-link {% if active == 'dashboard' %}active{% endif %}">Dashboard</a></li>
         <li><a href="/nodes" class="nav-link {% if active == 'nodes' %}active{% endif %}">Nodes</a></li>
         <li><a href="/audit" class="nav-link {% if active == 'audit' %}active{% endif %}">Audit Log</a></li>
+        <li><a href="/cluster/conflicts" class="nav-link {% if active == 'conflicts' %}active{% endif %}">Conflicts</a></li>
       </ul>
       <div class="nav-section-label">Settings</div>
       <ul class="nav-links">
@@ -39,6 +40,10 @@
     <main class="content">
       <div id="leader-alert"
            hx-get="/api/cluster/leader-status/banner"
+           hx-trigger="load, every 30s"
+           hx-swap="innerHTML"></div>
+      <div id="conflicts-alert"
+           hx-get="/api/cluster/conflicts-status/banner"
            hx-trigger="load, every 30s"
            hx-swap="innerHTML"></div>
       {% block content %}{% endblock %}
