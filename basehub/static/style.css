@@ -8,6 +8,32 @@ body {
   min-height: 100vh;
 }
 
+/* ── cluster alerts ───────────────────────────────────── */
+
+.cluster-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #2d1f00;
+  border: 1px solid #6a3d00;
+  color: #f0a000;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.cluster-alert-error {
+  background: #2d0f0f;
+  border-color: #6a1010;
+  color: #f07070;
+}
+
+.cluster-alert-icon {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
 /* ── layout ───────────────────────────────────────────── */
 
 .layout {

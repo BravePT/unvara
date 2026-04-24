@@ -97,6 +97,7 @@ def _load_version() -> str:
         return "unknown"
 
 templates.env.globals["version"] = _load_version()
+templates.env.globals["cluster_peers"] = lambda: _get_peer_list_for_browser()
 
 
 # ── auth ───────────────────────────────────────────────────────────────────────
@@ -493,9 +494,29 @@ async def _cluster_sync_loop() -> None:
             logger.warning(f"_cluster_sync_loop: {exc}")
 
 
+# ── UI failover helpers ────────────────────────────────────────────────────────
+
+def _get_peer_list_for_browser() -> list[dict]:
+    """Return non-local nodes as [{name, ip}] for embedding in browser failover JS.
+
+    Ordered by node id so standbys are probed in priority order.
+    """
+    cfg = _load_config()
+    my_name = cfg.get("node_name", "")
+    try:
+        return [
+            {"name": n["name"], "ip": n["ip"]}
+            for n in database.get_nodes()
+            if n["name"] != my_name and n.get("ip")
+        ]
+    except Exception:
+        return []
+
+
 # ── emergency access watchdog ──────────────────────────────────────────────────
 
 _leader_fail_count: int = 0
+_leader_down_since: "datetime | None" = None
 _emergency_active: bool = False
 _emergency_close_task: "asyncio.Task | None" = None
 
@@ -570,6 +591,7 @@ async def _watchdog_loop() -> None:
                 if _leader_fail_count > 0:
                     logger.info("Leader health check recovered")
                 _leader_fail_count = 0
+                _leader_down_since = None
                 if _emergency_active:
                     if _emergency_close_task is None or _emergency_close_task.done():
                         entry = _log_audit(
@@ -585,6 +607,8 @@ async def _watchdog_loop() -> None:
                         _emergency_close_task = asyncio.create_task(_emergency_close_countdown())
             else:
                 _leader_fail_count += 1
+                if _leader_fail_count == 1:
+                    _leader_down_since = datetime.now(timezone.utc)
                 logger.warning(f"Leader health check failed (consecutive={_leader_fail_count})")
                 # Cancel any pending close countdown — leader is still down
                 if _emergency_close_task and not _emergency_close_task.done():
@@ -1901,6 +1925,37 @@ async def cluster_leader() -> JSONResponse:
         "wg_ip":   leader.get("wg_ip", ""),
         "status":  leader.get("status", "unknown"),
     })
+
+
+@app.get("/api/cluster/leader-status/banner", response_class=HTMLResponse)
+async def cluster_leader_status_banner(request: Request) -> HTMLResponse:
+    """HTMX endpoint — returns the leader-unreachable banner HTML or empty string.
+
+    Called by base.html every 30 s. Returns content only on standbys when the
+    leader watchdog has recorded at least one failure; empty otherwise so the
+    placeholder div collapses.
+    """
+    cfg = _load_config()
+    if cfg.get("leader", False) or _leader_fail_count == 0:
+        return HTMLResponse("")
+
+    try:
+        leader = database.get_leader()
+        leader_name = leader["name"] if leader else "leader"
+    except Exception:
+        leader_name = "leader"
+
+    since = (
+        _leader_down_since.strftime("%H:%M UTC")
+        if _leader_down_since else "recently"
+    )
+    return HTMLResponse(
+        f'<div class="cluster-alert">'
+        f'<span class="cluster-alert-icon">&#9888;</span>'
+        f'<strong>{escape(leader_name)}</strong> is unreachable since {since}'
+        f' &mdash; you are viewing replicated state.'
+        f'</div>'
+    )
 
 
 # ── cluster state sync ─────────────────────────────────────────────────────────
