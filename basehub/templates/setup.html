@@ -92,8 +92,16 @@
     }
 
     function checkKey(el) {
-      const btn = document.getElementById("submit-btn");
-      btn.disabled = !isValidKey(el.value.trim());
+      const btn    = document.getElementById("submit-btn");
+      const result = document.getElementById("setup-result");
+      const val    = el.value.trim();
+      const valid  = isValidKey(val);
+      btn.disabled = !valid;
+      if (val && !valid) {
+        result.innerHTML = '<p class="msg-err">That doesn\'t look like a valid SSH public key. Make sure you copied the <code>.pub</code> file — it should start with <code>ssh-ed25519</code>, <code>ssh-rsa</code>, or <code>ecdsa-</code>.</p>';
+      } else {
+        result.innerHTML = '';
+      }
     }
 
     function validateKey() {

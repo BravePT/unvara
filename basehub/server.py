@@ -140,7 +140,7 @@ def _set_session_cookie(response, username: str, role: str) -> None:
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    _OPEN_PATHS = frozenset({"/login", "/health", "/node"})
+    _OPEN_PATHS = frozenset({"/login", "/health", "/node", "/ping"})
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
@@ -439,9 +439,10 @@ async def _push_cluster_state_to_peers() -> None:
         return
 
     try:
-        version = database.increment_state_version()
-        nodes   = database.get_nodes()
-        users   = database.list_users_for_sync()
+        version   = database.increment_state_version()
+        nodes     = database.get_nodes()
+        users     = database.list_users_for_sync()
+        ssh_keys  = database.list_ssh_keys(active_only=False)
     except Exception as exc:
         logger.warning(f"_push_cluster_state_to_peers: DB read failed: {exc}")
         return
@@ -456,6 +457,11 @@ async def _push_cluster_state_to_peers() -> None:
         "users": [
             {k: _serialise_dt(v) for k, v in u.items()}
             for u in users
+        ],
+        "ssh_keys": [
+            {col: _serialise_dt(val) for col, val in key.items()
+             if col not in ("id", "added_at", "last_used_at")}
+            for key in ssh_keys
         ],
     }
     body_bytes = json.dumps(payload).encode()
@@ -1192,7 +1198,7 @@ def _get_node_stubs() -> list[dict]:
 
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
-    if not _has_ssh_key():
+    if _load_config().get("leader", False) and not _has_ssh_key():
         return RedirectResponse(url="/setup", status_code=302)
     nodes = _get_node_stubs()
     return templates.TemplateResponse(
@@ -1238,10 +1244,9 @@ async def setup_ssh_key(request: Request, key: str = Form(...)) -> HTMLResponse:
         actor=actor, actor_ip=_request_ip(request),
         action="ssh_key_set", details={"key_type": key_type},
     )
-    return HTMLResponse(
-        '<p class="msg-ok">✓ SSH key saved successfully.</p>'
-        '<script>setTimeout(() => window.location = \'/\', 1500)</script>'
-    )
+    resp = HTMLResponse('<p class="msg-ok">✓ SSH key saved successfully.</p>')
+    resp.headers["HX-Redirect"] = "/"
+    return resp
 
 
 @app.get("/dashboard/fragment", response_class=HTMLResponse)
@@ -1257,6 +1262,12 @@ async def dashboard_fragment(request: Request) -> HTMLResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/ping")
+async def ping() -> dict[str, str]:
+    """Browser liveness check — not in SIGNED_PATHS, no HMAC required."""
     return {"status": "ok"}
 
 
@@ -1973,9 +1984,10 @@ async def cluster_sync(request: Request) -> JSONResponse:
     except Exception:
         return JSONResponse({"error": "invalid JSON"}, status_code=400)
 
-    nodes   = body.get("nodes", [])
-    users   = body.get("users", [])
-    version = int(body.get("state_version", 0))
+    nodes    = body.get("nodes", [])
+    users    = body.get("users", [])
+    ssh_keys = body.get("ssh_keys", [])
+    version  = int(body.get("state_version", 0))
 
     try:
         database.upsert_nodes_from_sync(nodes)
@@ -1989,6 +2001,13 @@ async def cluster_sync(request: Request) -> JSONResponse:
         logger.warning(f"cluster_sync: upsert_users failed: {exc}")
         return JSONResponse({"error": "users upsert failed"}, status_code=500)
 
+    if ssh_keys:
+        try:
+            database.upsert_ssh_keys_from_sync(ssh_keys)
+            _write_authorized_keys()
+        except Exception as exc:
+            logger.warning(f"cluster_sync: upsert_ssh_keys failed: {exc}")
+
     try:
         database.set_state_version(version)
     except Exception as exc:
@@ -1996,7 +2015,7 @@ async def cluster_sync(request: Request) -> JSONResponse:
 
     logger.info(
         f"cluster_sync: applied state v{version} "
-        f"({len(nodes)} nodes, {len(users)} users)"
+        f"({len(nodes)} nodes, {len(users)} users, {len(ssh_keys)} ssh_keys)"
     )
     return JSONResponse({"ok": True, "state_version": version})
 
