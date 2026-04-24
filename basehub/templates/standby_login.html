@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unvara — Standby Node</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="setup-wrap">
+
+    <div class="setup-logo">
+      <span class="logo-hc">UV</span>
+      <span class="logo-text">Unvara</span>
+    </div>
+
+    <div class="setup-card" style="max-width:420px; text-align:center">
+
+      <h1 class="setup-title">Standby Node</h1>
+      <p class="setup-lead">
+        <strong>{{ node_name }}</strong> is a standby.
+        Log in on the leader to manage your cluster.
+      </p>
+
+      {% if leader_url %}
+      <div class="form-actions" style="margin-top:20px; justify-content:center">
+        <a href="{{ leader_url }}" class="btn-primary" style="text-decoration:none">
+          Go to {{ leader_name }} →
+        </a>
+      </div>
+      {% endif %}
+
+      <p style="margin-top:24px; font-size:12px; color:#8b949e">
+        If the leader is unreachable, login will become available here automatically.
+      </p>
+
+    </div>
+  </div>
+</body>
+</html>

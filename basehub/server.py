@@ -2468,10 +2468,43 @@ async def audit_sync(request: Request) -> JSONResponse:
 
 # ── login / logout ─────────────────────────────────────────────────────────────
 
+def _standby_login_response(request: Request) -> HTMLResponse | None:
+    """Return a standby page if this node is not the leader and the leader is reachable.
+
+    Returns None when login should proceed normally (leader node, or leader confirmed down).
+    """
+    cfg = _load_config()
+    if cfg.get("leader", False):
+        return None
+    if _leader_fail_count >= _WATCHDOG_FAIL_THRESHOLD:
+        return None
+    try:
+        leader = database.get_leader()
+    except Exception:
+        leader = None
+    leader_name = leader["name"] if leader else "the leader"
+    leader_url = (
+        f"http://{leader['ip']}:{BASEHUB_PORT}/login" if leader and leader.get("ip") else None
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="standby_login.html",
+        context={
+            "node_name": cfg.get("node_name", "this node"),
+            "leader_name": leader_name,
+            "leader_url": leader_url,
+        },
+        status_code=503,
+    )
+
+
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request) -> HTMLResponse:
     if _get_session(request) is not None:
         return RedirectResponse(url="/", status_code=302)
+    standby = _standby_login_response(request)
+    if standby is not None:
+        return standby
     try:
         first_run = database.count_users() == 0
     except Exception:
@@ -2490,6 +2523,10 @@ async def login_post(
     password: str = Form(...),
     confirm_password: str = Form(default=""),
 ) -> HTMLResponse:
+    standby = _standby_login_response(request)
+    if standby is not None:
+        return standby
+
     def _render_login(error: str, first_run: bool, status_code: int = 400) -> HTMLResponse:
         return templates.TemplateResponse(
             request=request,
