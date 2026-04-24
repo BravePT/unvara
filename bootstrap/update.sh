@@ -249,6 +249,18 @@ update_remote() {
         "${REPO_DIR}/requirements.txt" \
         "root@${wg_ip}:${INSTALL_DIR}/"
 
+    # Replicate session secret so standbys can sign cookies (required for login)
+    if [ -f "${INSTALL_DIR}/data/auth.conf" ]; then
+        scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
+            "${INSTALL_DIR}/data/auth.conf" \
+            "root@${wg_ip}:${INSTALL_DIR}/data/auth.conf"
+        ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" \
+            "chown unvara:unvara ${INSTALL_DIR}/data/auth.conf && chmod 600 ${INSTALL_DIR}/data/auth.conf"
+        ok "auth.conf replicated to ${name}"
+    else
+        error "auth.conf not found on BaseHub 1 — standbys will fail to sign sessions"
+    fi
+
     ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" bash <<REMOTE
 set -euo pipefail
 

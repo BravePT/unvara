@@ -98,6 +98,15 @@
     mode: '0600'
   when: hmac_peer_map is defined and hmac_peer_map | length > 0
 
+- name: Write auth.conf for session signing
+  ansible.builtin.copy:
+    content: "SESSION_SECRET={{ session_secret }}\n"
+    dest: /opt/unvara/data/auth.conf
+    owner: unvara
+    group: unvara
+    mode: '0600'
+  when: session_secret is defined and session_secret | length > 0
+
 # ── ownership ──────────────────────────────────────────────────────────────────
 
 - name: Set ownership on /opt/unvara

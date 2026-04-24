@@ -203,6 +203,17 @@ def _run_job(job: OnboardingJob, password: str) -> None:
                 logger.warning(f"[{job.job_id}] Cannot write log header: {exc}")
 
         new_node_secret = peer_map.get(job.node_name, "")
+
+        session_secret = ""
+        try:
+            auth_conf = Path("/opt/unvara/data/auth.conf").read_text()
+            for line in auth_conf.splitlines():
+                if line.startswith("SESSION_SECRET="):
+                    session_secret = line[len("SESSION_SECRET="):]
+                    break
+        except Exception as exc:
+            logger.warning(f"[{job.job_id}] Could not read auth.conf: {exc}")
+
         cmd = [
             ANSIBLE_PLAYBOOK,
             "-v",
@@ -221,6 +232,7 @@ def _run_job(job: OnboardingJob, password: str) -> None:
                 "basehub1_token":   basehub1_token,
                 "hmac_secret":      new_node_secret,
                 "hmac_peer_map":    json.dumps(peer_map),
+                "session_secret":   session_secret,
             }),
         ]
 
