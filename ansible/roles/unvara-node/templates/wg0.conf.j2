@@ -1,0 +1,22 @@
+[Interface]
+PrivateKey = {{ wg_genkey_result.stdout }}
+Address = {{ wg_ip }}/24
+ListenPort = 51820
+
+[Peer]
+# {{ basehub1_name | default('BaseHub 1') }}
+PublicKey = {{ basehub1_pubkey }}
+AllowedIPs = {{ basehub1_wg_ip }}/32
+Endpoint = {{ basehub1_ip }}:51820
+PersistentKeepalive = 25
+{% for peer in existing_peers | from_json %}
+{% if peer.pubkey != basehub1_pubkey %}
+
+[Peer]
+# {{ peer.name }}
+PublicKey = {{ peer.pubkey }}
+AllowedIPs = {{ peer.wg_ip }}/32
+Endpoint = {{ peer.public_ip }}:51820
+PersistentKeepalive = 25
+{% endif %}
+{% endfor %}

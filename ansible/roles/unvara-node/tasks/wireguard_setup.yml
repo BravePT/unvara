@@ -46,21 +46,10 @@
     mode: '0644'
 
 - name: Write wg0.conf
-  ansible.builtin.copy:
+  ansible.builtin.template:
+    src: wg0.conf.j2
     dest: /etc/wireguard/wg0.conf
     mode: '0600'
-    content: |
-      [Interface]
-      PrivateKey = {{ wg_genkey_result.stdout }}
-      Address = {{ wg_ip }}/24
-      ListenPort = 51820
-
-      [Peer]
-      # BaseHub 1
-      PublicKey = {{ basehub1_pubkey }}
-      AllowedIPs = 10.99.0.0/24
-      Endpoint = {{ basehub1_ip }}:51820
-      PersistentKeepalive = 25
   no_log: true
 
 - name: Set WireGuard directory ownership
