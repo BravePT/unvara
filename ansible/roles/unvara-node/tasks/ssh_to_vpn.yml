@@ -29,10 +29,9 @@
     port: '51820'
     proto: udp
 
-- name: Allow BaseHub port from WireGuard only
+- name: Allow BaseHub port publicly
   community.general.ufw:
     rule: allow
-    src: '10.99.0.0/24'
     port: '7700'
     proto: tcp
 

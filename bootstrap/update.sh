@@ -59,6 +59,12 @@ update_local() {
         ok "apt Ansible removed; venv version will be used"
     fi
 
+    # 0.4.9: open BaseHub port publicly so browser-based UI failover works.
+    # Removes the old WireGuard-only rule (if present) and allows from anywhere.
+    ufw delete allow from 10.99.0.0/24 to any port 7700 proto tcp 2>/dev/null || true
+    ufw allow 7700/tcp >/dev/null
+    ok "BaseHub port 7700 open publicly"
+
     # Re-apply WireGuard permissions (may be reset by updates)
     if [ -f /etc/wireguard/wg0.conf ]; then
         chown root:unvara /etc/wireguard/wg0.conf 2>/dev/null || true
@@ -264,6 +270,10 @@ if 'leader' not in c:
 if changed:
     with open(p, 'w') as f: json.dump(c, f, indent=2)
 "
+
+# 0.4.9: open BaseHub port publicly for UI failover
+ufw delete allow from 10.99.0.0/24 to any port 7700 proto tcp 2>/dev/null || true
+ufw allow 7700/tcp >/dev/null
 
 # WireGuard sudoers
 cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
