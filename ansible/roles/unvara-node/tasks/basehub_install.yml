@@ -10,28 +10,51 @@
     mode: '0755'
   loop:
     - /opt/unvara/core
+    - /opt/unvara/routes
     - /opt/unvara/templates
     - /opt/unvara/static
 
 # ── python source files ────────────────────────────────────────────────────────
 
-- name: Copy basehub Python files
+# All top-level basehub Python modules (server, config, session, hmac_mw, …)
+- name: Copy basehub top-level Python modules
   ansible.builtin.copy:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
+    src: "{{ item }}"
+    dest: "/opt/unvara/{{ item | basename }}"
     owner: unvara
     group: unvara
     mode: '0644'
-  loop:
-    - { src: "{{ basehub_src }}/server.py",          dest: /opt/unvara/server.py }
-    - { src: "{{ basehub_src }}/__init__.py",         dest: /opt/unvara/__init__.py }
-    - { src: "{{ basehub_src }}/core/__init__.py",    dest: /opt/unvara/core/__init__.py }
-    - { src: "{{ basehub_src }}/core/heartbeat.py",   dest: /opt/unvara/core/heartbeat.py }
-    - { src: "{{ basehub_src }}/core/onboarding.py",  dest: /opt/unvara/core/onboarding.py }
-    - { src: "{{ basehub_src }}/core/database.py",    dest: /opt/unvara/core/database.py }
-    - { src: "{{ basehub_src }}/core/hmac_auth.py",   dest: /opt/unvara/core/hmac_auth.py }
-    - { src: "{{ basehub_src }}/core/preflight.py",   dest: /opt/unvara/core/preflight.py }
-    - { src: "{{ basehub_src }}/VERSION",              dest: /opt/unvara/VERSION }
+  with_fileglob:
+    - "{{ basehub_src }}/*.py"
+
+- name: Copy basehub core Python modules
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/opt/unvara/core/{{ item | basename }}"
+    owner: unvara
+    group: unvara
+    mode: '0644'
+  with_fileglob:
+    - "{{ basehub_src }}/core/*.py"
+
+# routes/*.py — added in 0.4.15
+- name: Copy basehub routes Python modules
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/opt/unvara/routes/{{ item | basename }}"
+    owner: unvara
+    group: unvara
+    mode: '0644'
+  with_fileglob:
+    - "{{ basehub_src }}/routes/*.py"
+
+- name: Copy VERSION
+  ansible.builtin.copy:
+    src: "{{ basehub_src }}/VERSION"
+    dest: /opt/unvara/VERSION
+    owner: unvara
+    group: unvara
+    mode: '0644'
 
 - name: Copy templates directory
   ansible.builtin.copy:

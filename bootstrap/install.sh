@@ -328,19 +328,28 @@ copy_files() {
 
     mkdir -p \
         "${BASEHUB_INSTALL_DIR}/core" \
+        "${BASEHUB_INSTALL_DIR}/routes" \
         "${BASEHUB_INSTALL_DIR}/templates" \
         "${BASEHUB_INSTALL_DIR}/static" \
         "${BASEHUB_INSTALL_DIR}/ansible" \
         "${BASEHUB_INSTALL_DIR}/logs"
     chmod 750 "${BASEHUB_INSTALL_DIR}/logs"
 
-    cp "${REPO_BASEHUB}/server.py"         "${BASEHUB_INSTALL_DIR}/server.py"
-    cp "${REPO_BASEHUB}/__init__.py"       "${BASEHUB_INSTALL_DIR}/__init__.py"
     cp "${REPO_DIR}/VERSION"               "${BASEHUB_INSTALL_DIR}/VERSION"
     cp "${REPO_DIR}/requirements.txt"      "${BASEHUB_INSTALL_DIR}/requirements.txt"
 
-    find "${REPO_BASEHUB}/core" -name "*.py" | while read -r f; do
+    # All top-level basehub Python modules (server, config, session, hmac_mw, …)
+    find "${REPO_BASEHUB}" -maxdepth 1 -name "*.py" | while read -r f; do
+        cp "$f" "${BASEHUB_INSTALL_DIR}/$(basename "$f")"
+    done
+
+    find "${REPO_BASEHUB}/core" -maxdepth 1 -name "*.py" | while read -r f; do
         cp "$f" "${BASEHUB_INSTALL_DIR}/core/$(basename "$f")"
+    done
+
+    # routes/*.py — added in 0.4.15
+    find "${REPO_BASEHUB}/routes" -maxdepth 1 -name "*.py" | while read -r f; do
+        cp "$f" "${BASEHUB_INSTALL_DIR}/routes/$(basename "$f")"
     done
 
     cp -r "${REPO_BASEHUB}/templates/."   "${BASEHUB_INSTALL_DIR}/templates/"
@@ -363,7 +372,9 @@ copy_files() {
     ok "All files copied"
 
     test -f "${BASEHUB_INSTALL_DIR}/server.py"           || die "server.py missing after copy"
+    test -f "${BASEHUB_INSTALL_DIR}/config.py"           || die "config.py missing after copy"
     test -f "${BASEHUB_INSTALL_DIR}/core/onboarding.py" || die "onboarding.py missing after copy"
+    test -f "${BASEHUB_INSTALL_DIR}/routes/__init__.py" || die "routes/__init__.py missing after copy"
     test -f "${BASEHUB_INSTALL_DIR}/requirements.txt"   || die "requirements.txt missing after copy"
     ok "Key files verified"
 }

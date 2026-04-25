@@ -36,13 +36,19 @@ update_local() {
     cd /root/unvara && git pull origin main
 
     step "Copying updated files to ${INSTALL_DIR}..."
-    cp "${BASEHUB_SRC}/server.py"    "${INSTALL_DIR}/server.py"
-    cp "${BASEHUB_SRC}/__init__.py"  "${INSTALL_DIR}/__init__.py"
+    # All top-level basehub Python modules (server, config, session, hmac_mw, …)
+    find "${BASEHUB_SRC}" -maxdepth 1 -name "*.py" \
+        -exec cp {} "${INSTALL_DIR}/" \;
 
     # core/*.py — no __pycache__
     mkdir -p "${INSTALL_DIR}/core"
     find "${BASEHUB_SRC}/core" -maxdepth 1 -name "*.py" \
         -exec cp {} "${INSTALL_DIR}/core/" \;
+
+    # routes/*.py — added in 0.4.15
+    mkdir -p "${INSTALL_DIR}/routes"
+    find "${BASEHUB_SRC}/routes" -maxdepth 1 -name "*.py" \
+        -exec cp {} "${INSTALL_DIR}/routes/" \;
 
     # templates/, static/, ansible/ — copy contents, not directory itself
     cp -r "${BASEHUB_SRC}/templates/." "${INSTALL_DIR}/templates/"
@@ -217,15 +223,21 @@ update_remote() {
         return 1
     fi
 
+    # All top-level basehub Python modules (server, config, session, hmac_mw, …)
     scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
-        "${BASEHUB_SRC}/server.py" \
-        "${BASEHUB_SRC}/__init__.py" \
+        "${BASEHUB_SRC}"/*.py \
         "root@${wg_ip}:${INSTALL_DIR}/"
 
     # copy core python files only — no __pycache__
     find "${BASEHUB_SRC}/core" -maxdepth 1 -name "*.py" | while read -r f; do
         scp -i "${SSH_KEY}" -o StrictHostKeyChecking=no "$f" "root@${wg_ip}:${INSTALL_DIR}/core/"
     done
+
+    # routes/ subpackage (added in 0.4.15) — rsync creates the dir if missing
+    rsync -az --delete \
+        -e "ssh -i ${SSH_KEY} -o StrictHostKeyChecking=no" \
+        "${BASEHUB_SRC}/routes/" \
+        "root@${wg_ip}:${INSTALL_DIR}/routes/"
 
     # rsync directory contents — trailing slash = "contents of", not the directory itself
     # --delete ensures stale files removed on remote; -z compresses over the wire
