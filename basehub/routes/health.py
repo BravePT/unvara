@@ -25,9 +25,14 @@ async def ping() -> dict[str, str]:
 
 @router.get("/node", response_model=NodeInfo)
 async def node() -> NodeInfo:
+    from metrics import get_sparkline
+    from config import _load_config
     info = _collect_node_info()
     logger.info(f"[/node] version={info.version!r}")
-    return info
+    node_name = _load_config().get("node_name", "")
+    d = info.model_dump()
+    d["sparkline"] = get_sparkline(node_name)
+    return NodeInfo(**d)
 
 
 @router.get("/cluster", response_model=ClusterInfo)

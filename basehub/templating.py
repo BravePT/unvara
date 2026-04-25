@@ -13,5 +13,16 @@ templates = Jinja2Templates(directory=_templates_path)
 # register a `min` filter so templates can do {{ value | min(100) }}
 templates.env.filters["min"] = lambda value, cap: min(value, cap)
 
+
+def _sparkline_points(data: list[dict]) -> str:
+    """Convert [{cpu, mem, disk}] to SVG polyline points string.
+
+    X = sample index, Y = 100 - cpu% (inverted: high CPU = low Y = top of SVG).
+    """
+    return " ".join(f"{i},{100 - d.get('cpu', 0):.1f}" for i, d in enumerate(data))
+
+
+templates.env.filters["sparkline_points"] = _sparkline_points
+
 # inject version into every template automatically
 templates.env.globals["version"] = _load_version()

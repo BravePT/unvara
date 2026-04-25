@@ -43,6 +43,7 @@ class NodeInfo(BaseModel):
     disk: DiskInfo
     role: str
     version: str = "unknown"
+    sparkline: list[dict] = []
 
 
 class SshKeySyncRequest(BaseModel):

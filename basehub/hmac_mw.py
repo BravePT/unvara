@@ -28,6 +28,7 @@ SIGNED_PATHS = frozenset({
     "/api/cluster/sync",
     "/api/ssh-keys/sync",
     "/api/audit/sync",
+    "/api/metrics/history",
 })
 
 

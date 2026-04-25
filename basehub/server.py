@@ -26,6 +26,7 @@ from hmac_mw import HMACMiddleware
 from inter_node import _audit_sync_flush_loop, _write_authorized_keys
 from session import AuthMiddleware
 from templating import templates  # noqa: F401  (initialise template env on import)
+from metrics import _metrics_sample_loop
 from wg_mesh import _cleanup_stale_wg_peers, _sync_wg_mesh
 from watchdog import _watchdog_loop
 import routes
@@ -173,6 +174,7 @@ async def startup() -> None:
     asyncio.create_task(_watchdog_loop())
     asyncio.create_task(_audit_sync_flush_loop())
     asyncio.create_task(_cluster_sync_loop())
+    asyncio.create_task(_metrics_sample_loop())
     # WireGuard config permissions check
     wg_conf = Path("/etc/wireguard/wg0.conf")
     try:

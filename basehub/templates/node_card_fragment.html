@@ -45,6 +45,17 @@
 
     <div class="node-card-uptime">↑ {{ node.uptime }}</div>
 
+    {% if node.sparkline and node.sparkline | length > 1 %}
+    <div class="sparkline-wrap">
+      <svg class="sparkline-svg" viewBox="0 0 {{ node.sparkline | length }} 100"
+           preserveAspectRatio="none" aria-hidden="true">
+        <polyline points="{{ node.sparkline | sparkline_points }}"
+                  fill="none" stroke="#58a6ff" stroke-width="3"
+                  stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+    </div>
+    {% endif %}
+
     <div class="node-version-row">
       {% if not node.version or node.version == "unknown" %}
         <span class="node-version outdated"><span class="update-badge">⚠ Update available</span></span>

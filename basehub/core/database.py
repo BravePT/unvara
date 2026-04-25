@@ -195,6 +195,22 @@ def init_db() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_cluster_conflicts_unresolved "
                 "ON cluster_conflicts (peer_name) WHERE resolved_at IS NULL"
             )
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS metrics_history (
+                    id           SERIAL PRIMARY KEY,
+                    node_name    VARCHAR(64) NOT NULL,
+                    sampled_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    cpu_pct      REAL NOT NULL,
+                    mem_pct      REAL NOT NULL,
+                    disk_pct     REAL NOT NULL,
+                    net_in_kbps  REAL,
+                    net_out_kbps REAL
+                )
+            """)
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_metrics_history_node_time "
+                "ON metrics_history (node_name, sampled_at DESC)"
+            )
         conn.commit()
     logger.info("Database tables initialised")
 
@@ -1040,6 +1056,66 @@ def list_node_secrets() -> dict[str, str]:
         with conn.cursor() as cur:
             cur.execute("SELECT node_name, secret FROM node_secrets")
             return {row[0]: row[1] for row in cur.fetchall()}
+
+
+# ── metrics history ────────────────────────────────────────────────────────────
+
+def insert_metric(
+    node_name: str,
+    cpu_pct: float,
+    mem_pct: float,
+    disk_pct: float,
+    net_in_kbps: float,
+    net_out_kbps: float,
+) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO metrics_history
+                    (node_name, cpu_pct, mem_pct, disk_pct, net_in_kbps, net_out_kbps)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (node_name, cpu_pct, mem_pct, disk_pct, net_in_kbps, net_out_kbps),
+            )
+        conn.commit()
+
+
+def get_metrics_history(node_name: str, hours: int) -> list[dict]:
+    """Return metrics rows for node_name over the last `hours` hours, oldest first.
+
+    Downsampled to at most 720 points so the SVG chart stays manageable.
+    """
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT sampled_at, cpu_pct, mem_pct, disk_pct, net_in_kbps, net_out_kbps
+                FROM metrics_history
+                WHERE node_name = %s
+                  AND sampled_at >= now() - make_interval(hours => %s)
+                ORDER BY sampled_at ASC
+                """,
+                (node_name, hours),
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+    if len(rows) > 720:
+        step = len(rows) // 720
+        rows = rows[::step]
+    return rows
+
+
+def delete_old_metrics(days: int = 14) -> int:
+    """Delete metrics older than `days` days. Returns the number of rows removed."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM metrics_history WHERE sampled_at < now() - make_interval(days => %s)",
+                (days,),
+            )
+            deleted = cur.rowcount
+        conn.commit()
+    return deleted
 
 
 def delete_node_secret(node_name: str) -> None:

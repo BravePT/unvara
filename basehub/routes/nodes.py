@@ -137,6 +137,7 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
     is_leader = bool(record.get("is_leader", False))
 
     if is_local:
+        from metrics import get_sparkline
         info = _collect_node_info()
         node_data = {
             "name":        info.node_name,
@@ -150,6 +151,7 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
             "disk":        info.disk.model_dump(),
             "uptime":      info.uptime,
             "version":     info.version,
+            "sparkline":   get_sparkline(info.node_name),
         }
     else:
         fetch_ip = record.get("wg_ip") or record["ip"]
@@ -174,6 +176,7 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
                         "disk":        data.get("disk"),
                         "uptime":      data.get("uptime"),
                         "version":     data.get("version", "unknown"),
+                        "sparkline":   data.get("sparkline", []),
                     }
                 else:
                     raise ValueError(f"HTTP {resp.status_code}")
@@ -190,6 +193,7 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
                 "disk":        None,
                 "uptime":      None,
                 "version":     "unknown",
+                "sparkline":   [],
             }
 
     from config import _load_version

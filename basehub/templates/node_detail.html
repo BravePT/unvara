@@ -70,6 +70,37 @@
 </div>
 {% endif %}
 
+<!-- ── metrics history ────────────────────────────────────────────── -->
+
+{% if reachable %}
+<div class="section">
+  <div class="section-header-row">
+    <p class="section-label" style="margin-bottom:0;">Metrics History</p>
+    <div class="range-tabs">
+      {% set ranges = ["1h", "6h", "24h", "7d", "14d"] %}
+      {% for r in ranges %}
+      <button class="range-tab{% if loop.first %} active{% endif %}"
+              hx-get="/nodes/{{ node.name }}/metrics-chart?range={{ r }}"
+              hx-target="#metrics-chart"
+              hx-swap="innerHTML"
+              onclick="setActiveTab(this)">{{ r }}</button>
+      {% endfor %}
+    </div>
+  </div>
+  <div id="metrics-chart"
+       hx-get="/nodes/{{ node.name }}/metrics-chart?range=1h"
+       hx-trigger="load">
+    <div class="chart-loading">Loading…</div>
+  </div>
+</div>
+<script>
+function setActiveTab(btn) {
+  document.querySelectorAll('.range-tab').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+}
+</script>
+{% endif %}
+
 <!-- ── node info ───────────────────────────────────────────────────── -->
 
 <div class="section">
