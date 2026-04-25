@@ -268,6 +268,7 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
             "live":      live,
             "reachable": reachable,
             "job_id":    job_id,
+            "session":   getattr(request.state, "session_user", {}),
         },
     )
 
@@ -372,6 +373,43 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
     response = HTMLResponse(content="", status_code=200)
     response.headers["HX-Redirect"] = "/nodes"
     return response
+
+
+_VALID_ROLES = frozenset({"compute", "database", "backup"})
+
+
+@router.post("/nodes/{node_name}/role", response_class=HTMLResponse)
+async def node_set_role(
+    request: Request,
+    node_name: str,
+    role: str = Form(...),
+) -> HTMLResponse:
+    session = getattr(request.state, "session_user", {})
+    if session.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+    if not _NODE_NAME_PATTERN.match(node_name):
+        return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
+    if role not in _VALID_ROLES:
+        return HTMLResponse('<p class="msg-err">Invalid role.</p>', status_code=400)
+
+    node = database.get_node_by_name(node_name)
+    if not node:
+        return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
+    if node.get("is_leader"):
+        return HTMLResponse('<p class="msg-err">Leader node role cannot be changed.</p>', status_code=400)
+
+    prev_role = node.get("role", "")
+    database.set_node_role(node_name, role)
+    database.log_audit(
+        actor=session.get("u", "unknown"),
+        actor_ip=_request_ip(request),
+        action="node_role_changed",
+        target=node_name,
+        details={"from": prev_role, "to": role},
+    )
+    logger.info(f"node_set_role: {node_name} {prev_role!r} → {role!r}")
+    asyncio.create_task(_push_cluster_state_to_peers())
+    return HTMLResponse(f'<p class="msg-ok">Role updated to <strong>{role}</strong>.</p>')
 
 
 def _normalize_job(raw) -> dict | None:

@@ -525,6 +525,16 @@ def get_wg_peers() -> list[dict]:
             return [dict(row) for row in cur.fetchall()]
 
 
+def set_node_role(name: str, role: str) -> bool:
+    """Update the role for a node by name. Returns True if a row was updated."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE nodes SET role = %s WHERE name = %s", (role, name))
+            updated = cur.rowcount > 0
+        conn.commit()
+    return updated
+
+
 def delete_node(name: str) -> bool:
     """Delete a node record and its onboarding jobs by name. Returns True if a row was deleted."""
     with _connect() as conn:

@@ -1148,3 +1148,44 @@ body {
   padding: 40px 0;
   text-align: center;
 }
+
+/* ── role assignment ───────────────────────────────────────────── */
+
+.role-select {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  color: #c9d1d9;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.role-select:focus {
+  border-color: #58a6ff;
+  outline: none;
+}
+
+.btn-sm {
+  background: #21262d;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  color: #c9d1d9;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 12px;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.btn-sm:hover {
+  border-color: #58a6ff;
+  color: #58a6ff;
+}
+
+.role-note {
+  color: #6e7681;
+  font-size: 11px;
+  margin: 4px 0 0;
+}

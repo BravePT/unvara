@@ -120,7 +120,26 @@ function setActiveTab(btn) {
         {% endif %}
         <tr>
           <td class="detail-key">Role</td>
-          <td><span class="role-badge">{{ node.role }}</span></td>
+          <td>
+            {% if session.r == "admin" and not node.is_leader %}
+            <form style="display:inline-flex; align-items:center; gap:8px; margin:0;"
+                  hx-post="/nodes/{{ node.name }}/role"
+                  hx-target="#role-result"
+                  hx-swap="innerHTML">
+              <select name="role" class="role-select">
+                {% for r in ["compute", "database", "backup"] %}
+                <option value="{{ r }}"{% if node.role == r %} selected{% endif %}>{{ r }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn-sm">Save</button>
+            </form>
+            <div id="role-result" style="margin-top:4px;"></div>
+            <p class="role-note">Changing role does not stop running containers.</p>
+            {% else %}
+            <span class="role-badge">{{ node.role }}</span>
+            {% if node.is_leader %}<span style="color:#8b949e; font-size:11px; margin-left:6px;">(leader — locked)</span>{% endif %}
+            {% endif %}
+          </td>
         </tr>
         <tr>
           <td class="detail-key">Registered</td>
