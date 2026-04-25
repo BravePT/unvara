@@ -1,0 +1,31 @@
+"""Route registration for the BaseHub FastAPI app.
+
+Each submodule exposes an `APIRouter` named `router`. `register(app)` mounts
+all of them on the FastAPI instance.
+"""
+
+from fastapi import FastAPI
+
+from routes import (
+    audit,
+    auth,
+    cluster_api,
+    dashboard,
+    health,
+    nodes,
+    ssh_keys,
+    sync_api,
+    wg_api,
+)
+
+
+def register(app: FastAPI) -> None:
+    app.include_router(dashboard.router)
+    app.include_router(health.router)
+    app.include_router(nodes.router)
+    app.include_router(auth.router)
+    app.include_router(audit.router)
+    app.include_router(ssh_keys.router)
+    app.include_router(wg_api.router)
+    app.include_router(cluster_api.router)
+    app.include_router(sync_api.router)

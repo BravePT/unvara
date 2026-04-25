@@ -1,0 +1,64 @@
+"""Session cookies + AuthMiddleware (session-gated paths)."""
+
+from fastapi import Request
+from fastapi.responses import RedirectResponse
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from config import SESSION_CONF, _SESSION_COOKIE, _SESSION_MAX_AGE
+
+
+def _load_session_secret() -> str:
+    """Read SESSION_SECRET from auth.conf. Raises if missing — no insecure fallback."""
+    if not SESSION_CONF.exists():
+        raise RuntimeError(f"auth.conf not found at {SESSION_CONF} — cannot start without SESSION_SECRET")
+    for line in SESSION_CONF.read_text().splitlines():
+        line = line.strip()
+        if line.startswith("SESSION_SECRET="):
+            return line[len("SESSION_SECRET="):]
+    raise RuntimeError("SESSION_SECRET not found in auth.conf")
+
+
+def _get_signer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(_load_session_secret(), salt="unvara-session")
+
+
+def _get_session(request: Request) -> dict | None:
+    """Decode and validate the signed session cookie. Returns payload or None."""
+    token = request.cookies.get(_SESSION_COOKIE, "")
+    if not token:
+        return None
+    try:
+        return _get_signer().loads(token, max_age=_SESSION_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return None
+
+
+def _set_session_cookie(response, username: str, role: str) -> None:
+    token = _get_signer().dumps({"u": username, "r": role})
+    response.set_cookie(
+        key=_SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="strict",
+        max_age=_SESSION_MAX_AGE,
+    )
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    _OPEN_PATHS = frozenset({"/login", "/health", "/node", "/ping"})
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if (path in self._OPEN_PATHS
+                or path.startswith("/static")
+                or path.startswith("/api/wg/")
+                or path.startswith("/api/cluster/")
+                or path.startswith("/api/ssh-keys/")
+                or path.startswith("/api/audit/")):
+            return await call_next(request)
+        session = _get_session(request)
+        if session is None:
+            return RedirectResponse(url="/login", status_code=302)
+        request.state.session_user = session
+        return await call_next(request)
