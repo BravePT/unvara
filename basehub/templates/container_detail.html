@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% set active = "containers" %}
+
+{% block content %}
+
+<div class="page-header">
+  <a href="/containers" class="back-link">← Back to Containers</a>
+  <div style="display:flex; align-items:center; gap:12px; margin-top:10px;">
+    <h1 class="page-title">{{ container.name }}</h1>
+    <span class="status-{{ 'alive' if container.state == 'running' else 'unreachable' }}">{{ container.state }}</span>
+    <span style="color:#8b949e; font-size:12px;">on {{ node_name }}</span>
+  </div>
+</div>
+
+<!-- ── container info ─────────────────────────────────────────── -->
+
+<div class="section">
+  <p class="section-label">Container Info</p>
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <tbody>
+        <tr>
+          <td class="detail-key">Image</td>
+          <td style="font-family:'Courier New',monospace; font-size:12px;">{{ container.image }}</td>
+        </tr>
+        <tr>
+          <td class="detail-key">ID</td>
+          <td style="font-family:'Courier New',monospace; font-size:12px; color:#8b949e;">{{ container.id }}</td>
+        </tr>
+        <tr>
+          <td class="detail-key">Created</td>
+          <td style="color:#8b949e;">{{ container.created[:19].replace('T', ' ') }} UTC</td>
+        </tr>
+        <tr>
+          <td class="detail-key">Restart</td>
+          <td style="color:#8b949e;">{{ container.restart }}</td>
+        </tr>
+        {% if container.ports %}
+        <tr>
+          <td class="detail-key">Ports</td>
+          <td style="font-family:'Courier New',monospace; font-size:12px;">{{ container.ports }}</td>
+        </tr>
+        {% endif %}
+        {% if container.mounts %}
+        <tr>
+          <td class="detail-key">Volumes</td>
+          <td style="font-family:'Courier New',monospace; font-size:12px; line-height:1.8;">
+            {% for m in container.mounts %}{{ m }}<br>{% endfor %}
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── live resources (running only) ──────────────────────────── -->
+
+{% if container.state == "running" and stats %}
+<div class="section">
+  <p class="section-label">Resources</p>
+  <div class="cards">
+    <div class="card">
+      <div class="card-label">CPU</div>
+      <div class="card-value">{{ stats.cpu }}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Memory</div>
+      <div class="card-value" style="font-size:14px; padding-top:4px;">{{ stats.mem }}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Network I/O</div>
+      <div class="card-value" style="font-size:13px; padding-top:4px;">{{ stats.net_io }}</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── controls ────────────────────────────────────────────────── -->
+
+<div class="section">
+  <p class="section-label">Controls</p>
+  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+    {% if container.state == "running" %}
+    <button class="btn-sm"
+            hx-post="/containers/{{ node_name }}/{{ container.name }}/stop"
+            hx-target="#ctrl-result" hx-swap="innerHTML">Stop</button>
+    <button class="btn-sm"
+            hx-post="/containers/{{ node_name }}/{{ container.name }}/restart"
+            hx-target="#ctrl-result" hx-swap="innerHTML">Restart</button>
+    {% else %}
+    <button class="btn-sm"
+            hx-post="/containers/{{ node_name }}/{{ container.name }}/start"
+            hx-target="#ctrl-result" hx-swap="innerHTML">Start</button>
+    {% endif %}
+    <button class="btn-sm" style="color:#f85149; border-color:#f85149;"
+            hx-delete="/containers/{{ node_name }}/{{ container.name }}"
+            hx-target="#ctrl-result" hx-swap="innerHTML"
+            hx-confirm="Remove container {{ container.name }}? This cannot be undone.">Remove</button>
+    <span id="ctrl-result" style="font-size:12px;"></span>
+  </div>
+</div>
+
+<!-- ── environment variables ───────────────────────────────────── -->
+
+{% if container.env %}
+<div class="section">
+  <details>
+    <summary class="section-label" style="cursor:pointer; user-select:none; list-style:none;">
+      Environment Variables
+      <span style="color:#6e7681; font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; margin-left:6px;">
+        {{ container.env | length }} vars
+      </span>
+    </summary>
+    <pre style="margin-top:10px; font-size:11px; color:#8b949e; line-height:1.7; overflow-x:auto; background:#0d1117; border:1px solid #21262d; border-radius:6px; padding:12px;">{% for e in container.env %}{{ e }}
+{% endfor %}</pre>
+  </details>
+</div>
+{% endif %}
+
+<!-- ── logs ────────────────────────────────────────────────────── -->
+
+<div class="section">
+  <div class="section-header-row">
+    <p class="section-label" style="margin-bottom:0;">
+      Logs
+      <span style="font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; color:#6e7681; margin-left:6px;">last 100 lines · refreshes every 10s</span>
+    </p>
+  </div>
+  <div id="container-logs-wrap"
+       hx-get="/containers/{{ node_name }}/{{ container.name }}/logs"
+       hx-trigger="load, every 10s"
+       hx-swap="innerHTML">
+    <div class="chart-loading">Loading logs…</div>
+  </div>
+</div>
+
+{% endblock %}

@@ -1,5 +1,6 @@
 """Docker CLI wrapper — subprocess-based, no extra dependency."""
 
+import json
 import logging
 import subprocess
 
@@ -112,3 +113,75 @@ def remove(name: str, force: bool = False) -> tuple[bool, str]:
     cmd.append(name)
     rc, out, err = _run(cmd)
     return rc == 0, out or err
+
+
+def _fmt_ports(ports: dict) -> str:
+    out = []
+    for cport, bindings in ports.items():
+        if bindings:
+            for b in bindings:
+                out.append(f"{b.get('HostPort', '?')}:{cport}")
+        else:
+            out.append(cport)
+    return ", ".join(out)
+
+
+def inspect(name: str) -> dict | None:
+    """Return detailed container info from docker inspect."""
+    rc, out, _ = _run(["docker", "inspect", name])
+    if rc != 0 or not out:
+        return None
+    try:
+        data = json.loads(out)
+        if not data:
+            return None
+        c = data[0]
+        return {
+            "id":      c.get("Id", "")[:12],
+            "name":    c.get("Name", "").lstrip("/"),
+            "image":   c.get("Config", {}).get("Image", ""),
+            "state":   c.get("State", {}).get("Status", "unknown"),
+            "created": c.get("Created", ""),
+            "ports":   _fmt_ports(c.get("NetworkSettings", {}).get("Ports", {})),
+            "env":     c.get("Config", {}).get("Env", []),
+            "restart": c.get("HostConfig", {}).get("RestartPolicy", {}).get("Name", "no"),
+            "mounts":  [
+                f"{m.get('Source', '')}:{m.get('Destination', '')}"
+                for m in c.get("Mounts", [])
+            ],
+        }
+    except Exception as exc:
+        logger.warning(f"docker_ops.inspect: parse error for {name}: {exc}")
+        return None
+
+
+def stats(name: str) -> dict:
+    """Return live resource usage for a running container."""
+    rc, out, _ = _run(
+        ["docker", "stats", "--no-stream", "--format",
+         "{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}", name],
+        timeout=5,
+    )
+    if rc != 0 or not out:
+        return {}
+    parts = out.split("\t")
+    if len(parts) < 3:
+        return {}
+    return {"cpu": parts[0], "mem": parts[1], "net_io": parts[2]}
+
+
+def logs(name: str, tail: int = 100) -> str:
+    """Return recent container logs (stdout + stderr merged)."""
+    try:
+        r = subprocess.run(
+            ["docker", "logs", "--tail", str(tail), "--timestamps", name],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=10,
+        )
+        return r.stdout.strip() or "No logs available."
+    except subprocess.TimeoutExpired:
+        return "Log fetch timed out."
+    except FileNotFoundError:
+        return "Docker not available."
+    except Exception as exc:
+        return f"Error fetching logs: {exc}"

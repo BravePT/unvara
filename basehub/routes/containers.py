@@ -282,3 +282,115 @@ async def container_restart(request: Request, node_name: str, container_name: st
 @router.delete("/containers/{node_name}/{container_name}", response_class=HTMLResponse)
 async def container_remove(request: Request, node_name: str, container_name: str) -> HTMLResponse:
     return await _lifecycle(request, node_name, container_name, "remove")
+
+
+# ── inter-node detail + logs API (HMAC) ───────────────────────────────────────
+
+@router.get("/api/containers/{name}/detail")
+async def api_detail(name: str) -> JSONResponse:
+    detail = docker_ops.inspect(name)
+    container_stats = docker_ops.stats(name) if detail and detail.get("state") == "running" else {}
+    if detail is None:
+        return JSONResponse({"error": "container not found"}, status_code=404)
+    return JSONResponse({"detail": detail, "stats": container_stats})
+
+
+@router.get("/api/containers/{name}/logs")
+async def api_logs(name: str, tail: int = 100) -> JSONResponse:
+    return JSONResponse({"logs": docker_ops.logs(name, tail)})
+
+
+# ── container detail page (browser) ───────────────────────────────────────────
+
+async def _fetch_detail(node: dict, container_name: str) -> tuple[dict | None, dict]:
+    """Fetch inspect + stats for a container from a node."""
+    fetch_ip = node.get("wg_ip") or node["ip"]
+    path = f"/api/containers/{container_name}/detail"
+    try:
+        headers = _sign_request("GET", path)
+        async with _async_client(fetch_ip, 8.0) as client:
+            resp = await client.get(
+                f"http://{fetch_ip}:{BASEHUB_PORT}{path}",
+                headers=headers,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                return data.get("detail"), data.get("stats", {})
+    except Exception as exc:
+        logger.warning(f"container_detail: fetch failed for {node['name']}/{container_name}: {exc}")
+    return None, {}
+
+
+@router.get("/containers/{node_name}/{container_name}", response_class=HTMLResponse)
+async def container_detail_page(
+    request: Request, node_name: str, container_name: str
+) -> HTMLResponse:
+    if not _NODE_NAME_RE.match(node_name):
+        return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
+
+    try:
+        node = database.get_node_by_name(node_name)
+    except Exception:
+        node = None
+    if node is None:
+        return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
+
+    local_name = _load_config().get("node_name", "")
+    if node_name == local_name:
+        detail = docker_ops.inspect(container_name)
+        container_stats = docker_ops.stats(container_name) if detail and detail.get("state") == "running" else {}
+    else:
+        detail, container_stats = await _fetch_detail(node, container_name)
+
+    if detail is None:
+        return HTMLResponse(
+            f'<div style="padding:40px;"><p class="msg-err">Container {container_name!r} not found on {node_name}.</p>'
+            f'<a href="/containers" style="color:#58a6ff;">← Back to Containers</a></div>',
+            status_code=404,
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="container_detail.html",
+        context={
+            "node_name": node_name,
+            "container": detail,
+            "stats":     container_stats,
+        },
+    )
+
+
+@router.get("/containers/{node_name}/{container_name}/logs", response_class=HTMLResponse)
+async def container_logs_fragment(
+    request: Request, node_name: str, container_name: str, tail: int = 100
+) -> HTMLResponse:
+    if not _NODE_NAME_RE.match(node_name):
+        return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
+
+    local_name = _load_config().get("node_name", "")
+    if node_name == local_name:
+        log_text = docker_ops.logs(container_name, tail)
+    else:
+        try:
+            node = database.get_node_by_name(node_name)
+        except Exception:
+            node = None
+        if node is None:
+            log_text = "Node not found."
+        else:
+            fetch_ip = node.get("wg_ip") or node["ip"]
+            path = f"/api/containers/{container_name}/logs"
+            try:
+                headers = _sign_request("GET", path)
+                async with _async_client(fetch_ip, 10.0) as client:
+                    resp = await client.get(
+                        f"http://{fetch_ip}:{BASEHUB_PORT}{path}",
+                        params={"tail": tail},
+                        headers=headers,
+                    )
+                    log_text = resp.json().get("logs", "") if resp.status_code == 200 else "Failed to fetch logs."
+            except Exception as exc:
+                log_text = f"Error: {exc}"
+
+    from html import escape
+    return HTMLResponse(f'<pre class="container-logs">{escape(log_text)}</pre>')

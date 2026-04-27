@@ -1196,3 +1196,19 @@ body {
   margin: 4px 0 0;
   font-size: 11px;
 }
+
+.container-logs {
+  background: #0d1117;
+  border: 1px solid #21262d;
+  border-radius: 6px;
+  color: #8b949e;
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  margin: 0;
+  max-height: 400px;
+  overflow: auto;
+  padding: 12px 16px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
