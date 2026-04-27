@@ -95,10 +95,24 @@ def _format_uptime(boot_time: float) -> str:
     return f"{hours}h {minutes}m {seconds}s"
 
 
+def _detect_docker() -> tuple[bool, str | None]:
+    try:
+        result = subprocess.run(
+            ["docker", "--version"],
+            capture_output=True, text=True, timeout=3,
+        )
+        if result.returncode == 0:
+            return True, result.stdout.strip()
+    except Exception:
+        pass
+    return False, None
+
+
 def _collect_node_info() -> NodeInfo:
     ram = psutil.virtual_memory()
     disk = psutil.disk_usage("/")
     config = _load_config()
+    docker_installed, docker_version = _detect_docker()
     return NodeInfo(
         node_name=config.get("node_name", "basehub"),
         hostname=socket.gethostname(),
@@ -119,6 +133,8 @@ def _collect_node_info() -> NodeInfo:
         ),
         role=config.get("role", NODE_ROLE),
         version=_load_version(),
+        docker_installed=docker_installed,
+        docker_version=docker_version,
     )
 
 
@@ -182,17 +198,19 @@ async def _collect_all_nodes() -> list[dict]:
         if is_local:
             info = _collect_node_info()
             return {
-                "name":        info.node_name,
-                "ip":          info.ip,
-                "role":        info.role,
-                "status":      "alive",
-                "reachable":   True,
-                "is_local":    True,
-                "cpu_percent": info.cpu_percent,
-                "ram":         info.ram.model_dump(),
-                "disk":        info.disk.model_dump(),
-                "uptime":      info.uptime,
-                "version":     info.version,
+                "name":             info.node_name,
+                "ip":               info.ip,
+                "role":             info.role,
+                "status":           "alive",
+                "reachable":        True,
+                "is_local":         True,
+                "cpu_percent":      info.cpu_percent,
+                "ram":              info.ram.model_dump(),
+                "disk":             info.disk.model_dump(),
+                "uptime":           info.uptime,
+                "version":          info.version,
+                "docker_installed": info.docker_installed,
+                "docker_version":   info.docker_version,
             }
         try:
             fetch_ip = record.get("wg_ip") or record["ip"]
@@ -205,32 +223,36 @@ async def _collect_all_nodes() -> list[dict]:
                 if resp.status_code == 200:
                     data = resp.json()
                     return {
-                        "name":        record["name"],
-                        "ip":          record["ip"],
-                        "role":        data.get("role", record["role"]),
-                        "status":      "alive",
-                        "reachable":   True,
-                        "is_local":    False,
-                        "cpu_percent": data.get("cpu_percent"),
-                        "ram":         data.get("ram"),
-                        "disk":        data.get("disk"),
-                        "uptime":      data.get("uptime"),
-                        "version":     data.get("version", "unknown"),
+                        "name":             record["name"],
+                        "ip":               record["ip"],
+                        "role":             data.get("role", record["role"]),
+                        "status":           "alive",
+                        "reachable":        True,
+                        "is_local":         False,
+                        "cpu_percent":      data.get("cpu_percent"),
+                        "ram":              data.get("ram"),
+                        "disk":             data.get("disk"),
+                        "uptime":           data.get("uptime"),
+                        "version":          data.get("version", "unknown"),
+                        "docker_installed": data.get("docker_installed", False),
+                        "docker_version":   data.get("docker_version"),
                     }
         except Exception:
             pass
         return {
-            "name":        record["name"],
-            "ip":          record["ip"],
-            "role":        record["role"],
-            "status":      "unreachable",
-            "reachable":   False,
-            "is_local":    False,
-            "cpu_percent": None,
-            "ram":         None,
-            "disk":        None,
-            "uptime":      None,
-            "version":     "unknown",
+            "name":             record["name"],
+            "ip":               record["ip"],
+            "role":             record["role"],
+            "status":           "unreachable",
+            "reachable":        False,
+            "is_local":         False,
+            "cpu_percent":      None,
+            "ram":              None,
+            "disk":             None,
+            "uptime":           None,
+            "version":          "unknown",
+            "docker_installed": False,
+            "docker_version":   None,
         }
 
     return list(await asyncio.gather(*[fetch_one(r) for r in all_records]))

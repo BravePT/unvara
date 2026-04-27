@@ -141,6 +141,19 @@ function setActiveTab(btn) {
             {% endif %}
           </td>
         </tr>
+        {% if node.role == "compute" and reachable and live %}
+        <tr>
+          <td class="detail-key">Docker</td>
+          <td>
+            {% if live.docker_installed %}
+            <span style="color:#3fb950;">Installed</span>
+            {% if live.docker_version %}<span style="color:#8b949e; font-size:11px; margin-left:6px;">{{ live.docker_version }}</span>{% endif %}
+            {% else %}
+            <span style="color:#8b949e;">Not installed</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endif %}
         <tr>
           <td class="detail-key">Registered</td>
           <td style="color:#8b949e;">{{ node.registered_at }}</td>

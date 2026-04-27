@@ -28,7 +28,7 @@ _RANGE_HOURS: dict[str, int] = {
 
 # ── SVG chart rendering ────────────────────────────────────────────────────────
 
-def _render_chart_svg(rows: list[dict]) -> str:
+def _render_chart_svg(rows: list[dict], hours: int = 1) -> str:
     """Render an SVG line chart (CPU, RAM, Disk) from metrics_history rows."""
     if not rows:
         return '<p class="chart-empty">No data for this time range.</p>'
@@ -71,7 +71,10 @@ def _render_chart_svg(rows: list[dict]) -> str:
     xlabels = ""
     for i in label_idxs:
         ts = rows[i]["sampled_at"]
-        label = ts.strftime("%H:%M") if hasattr(ts, "strftime") else str(ts)[11:16]
+        if hours > 24:
+            label = ts.strftime("%b %d") if hasattr(ts, "strftime") else str(ts)[:10]
+        else:
+            label = ts.strftime("%H:%M") if hasattr(ts, "strftime") else str(ts)[11:16]
         xlabels += f'<text x="{px(i):.1f}" y="{H - 4}" class="chart-label-x">{label}</text>'
 
     # Legend (top-right corner with semi-transparent background)
@@ -137,9 +140,10 @@ async def metrics_chart(node_name: str, range: str = "1h") -> HTMLResponse:
     local_name = _load_config().get("node_name", "")
     rows: list[dict] = []
 
+    hours = _RANGE_HOURS[range]
     if node_name == local_name:
         try:
-            rows = database.get_metrics_history(node_name, _RANGE_HOURS[range])
+            rows = database.get_metrics_history(node_name, hours)
         except Exception as exc:
             logger.warning(f"metrics_chart: local query failed for {node_name}: {exc}")
     else:
@@ -169,4 +173,4 @@ async def metrics_chart(node_name: str, range: str = "1h") -> HTMLResponse:
         except Exception as exc:
             logger.warning(f"metrics_chart: remote fetch failed for {node_name}: {exc}")
 
-    return HTMLResponse(_render_chart_svg(rows))
+    return HTMLResponse(_render_chart_svg(rows, hours))

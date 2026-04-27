@@ -7,5 +7,7 @@
 - import_tasks: wireguard_setup.yml
 - import_tasks: ssh_to_vpn.yml
 - import_tasks: basehub_install.yml
+- include_tasks: docker_setup.yml
+  when: node_role == "compute"
 - import_tasks: emergency_access.yml
 - import_tasks: verify.yml

@@ -44,6 +44,8 @@ class NodeInfo(BaseModel):
     role: str
     version: str = "unknown"
     sparkline: list[dict] = []
+    docker_installed: bool = False
+    docker_version: str | None = None
 
 
 class SshKeySyncRequest(BaseModel):
