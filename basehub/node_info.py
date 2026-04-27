@@ -95,6 +95,14 @@ def _format_uptime(boot_time: float) -> str:
     return f"{hours}h {minutes}m {seconds}s"
 
 
+def _count_containers() -> int:
+    try:
+        from core.docker_ops import count_running
+        return count_running()
+    except Exception:
+        return 0
+
+
 def _detect_docker() -> tuple[bool, str | None]:
     try:
         result = subprocess.run(
@@ -135,6 +143,7 @@ def _collect_node_info() -> NodeInfo:
         version=_load_version(),
         docker_installed=docker_installed,
         docker_version=docker_version,
+        container_count=_count_containers() if docker_installed else 0,
     )
 
 
@@ -211,6 +220,7 @@ async def _collect_all_nodes() -> list[dict]:
                 "version":          info.version,
                 "docker_installed": info.docker_installed,
                 "docker_version":   info.docker_version,
+                "container_count":  info.container_count,
             }
         try:
             fetch_ip = record.get("wg_ip") or record["ip"]
@@ -236,6 +246,7 @@ async def _collect_all_nodes() -> list[dict]:
                         "version":          data.get("version", "unknown"),
                         "docker_installed": data.get("docker_installed", False),
                         "docker_version":   data.get("docker_version"),
+                        "container_count":  data.get("container_count", 0),
                     }
         except Exception:
             pass
@@ -253,6 +264,7 @@ async def _collect_all_nodes() -> list[dict]:
             "version":          "unknown",
             "docker_installed": False,
             "docker_version":   None,
+            "container_count":  0,
         }
 
     return list(await asyncio.gather(*[fetch_one(r) for r in all_records]))

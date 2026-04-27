@@ -46,6 +46,7 @@ class NodeInfo(BaseModel):
     sparkline: list[dict] = []
     docker_installed: bool = False
     docker_version: str | None = None
+    container_count: int = 0
 
 
 class SshKeySyncRequest(BaseModel):

@@ -1189,3 +1189,10 @@ body {
   font-size: 11px;
   margin: 4px 0 0;
 }
+
+/* ── containers ────────────────────────────────────────────────── */
+
+.node-card-containers {
+  margin: 4px 0 0;
+  font-size: 11px;
+}

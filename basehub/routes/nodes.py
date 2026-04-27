@@ -140,18 +140,20 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
         from metrics import get_sparkline
         info = _collect_node_info()
         node_data = {
-            "name":        info.node_name,
-            "ip":          info.ip,
-            "role":        info.role,
-            "reachable":   True,
-            "is_local":    True,
-            "is_leader":   is_leader,
-            "cpu_percent": info.cpu_percent,
-            "ram":         info.ram.model_dump(),
-            "disk":        info.disk.model_dump(),
-            "uptime":      info.uptime,
-            "version":     info.version,
-            "sparkline":   get_sparkline(info.node_name),
+            "name":            info.node_name,
+            "ip":              info.ip,
+            "role":            info.role,
+            "reachable":       True,
+            "is_local":        True,
+            "is_leader":       is_leader,
+            "cpu_percent":     info.cpu_percent,
+            "ram":             info.ram.model_dump(),
+            "disk":            info.disk.model_dump(),
+            "uptime":          info.uptime,
+            "version":         info.version,
+            "sparkline":       get_sparkline(info.node_name),
+            "docker_installed": info.docker_installed,
+            "container_count": info.container_count,
         }
     else:
         fetch_ip = record.get("wg_ip") or record["ip"]
@@ -165,35 +167,39 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
                 if resp.status_code == 200:
                     data = resp.json()
                     node_data = {
-                        "name":        record["name"],
-                        "ip":          record["ip"],
-                        "role":        data.get("role", record["role"]),
-                        "reachable":   True,
-                        "is_local":    False,
-                        "is_leader":   is_leader,
-                        "cpu_percent": data.get("cpu_percent"),
-                        "ram":         data.get("ram"),
-                        "disk":        data.get("disk"),
-                        "uptime":      data.get("uptime"),
-                        "version":     data.get("version", "unknown"),
-                        "sparkline":   data.get("sparkline", []),
+                        "name":            record["name"],
+                        "ip":              record["ip"],
+                        "role":            data.get("role", record["role"]),
+                        "reachable":       True,
+                        "is_local":        False,
+                        "is_leader":       is_leader,
+                        "cpu_percent":     data.get("cpu_percent"),
+                        "ram":             data.get("ram"),
+                        "disk":            data.get("disk"),
+                        "uptime":          data.get("uptime"),
+                        "version":         data.get("version", "unknown"),
+                        "sparkline":       data.get("sparkline", []),
+                        "docker_installed": data.get("docker_installed", False),
+                        "container_count": data.get("container_count", 0),
                     }
                 else:
                     raise ValueError(f"HTTP {resp.status_code}")
         except Exception:
             node_data = {
-                "name":        record["name"],
-                "ip":          record["ip"],
-                "role":        record["role"],
-                "reachable":   False,
-                "is_local":    False,
-                "is_leader":   is_leader,
-                "cpu_percent": None,
-                "ram":         None,
-                "disk":        None,
-                "uptime":      None,
-                "version":     "unknown",
-                "sparkline":   [],
+                "name":            record["name"],
+                "ip":              record["ip"],
+                "role":            record["role"],
+                "reachable":       False,
+                "is_local":        False,
+                "is_leader":       is_leader,
+                "cpu_percent":     None,
+                "ram":             None,
+                "disk":            None,
+                "uptime":          None,
+                "version":         "unknown",
+                "sparkline":       [],
+                "docker_installed": False,
+                "container_count": 0,
             }
 
     from config import _load_version

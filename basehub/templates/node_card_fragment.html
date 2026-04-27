@@ -45,6 +45,14 @@
 
     <div class="node-card-uptime">↑ {{ node.uptime }}</div>
 
+    {% if node.role == "compute" and node.docker_installed %}
+    <div class="node-card-containers">
+      <a href="/containers" style="color:#8b949e; text-decoration:none; font-size:11px;">
+        {{ node.container_count }} container{% if node.container_count != 1 %}s{% endif %} running
+      </a>
+    </div>
+    {% endif %}
+
     {% if node.sparkline and node.sparkline | length > 1 %}
     <div class="sparkline-wrap">
       <svg class="sparkline-svg" viewBox="0 0 {{ node.sparkline | length }} 100"

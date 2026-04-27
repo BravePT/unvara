@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% set active = "containers" %}
+
+{% block content %}
+
+<div class="page-header">
+  <h1 class="page-title">Containers</h1>
+</div>
+
+<!-- ── deploy form ──────────────────────────────────────────────── -->
+
+<div class="section">
+  <p class="section-label">Deploy Container</p>
+
+  {% if not compute_nodes %}
+  <p style="color:#8b949e; font-size:13px;">No compute nodes available. Onboard a compute node first.</p>
+  {% else %}
+  <form hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
+        style="max-width:560px;">
+
+    <div class="form-row">
+      <label class="form-label">Image</label>
+      <input type="text" name="image" class="form-input" placeholder="nginx:latest" required>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Name <span class="form-hint">(optional — Docker generates if blank)</span></label>
+      <input type="text" name="name" class="form-input" placeholder="my-app">
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Ports <span class="form-hint">(one per line, e.g. 8080:80)</span></label>
+      <textarea name="ports" class="form-input" rows="2" style="resize:vertical;" placeholder="8080:80"></textarea>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Environment <span class="form-hint">(one per line, KEY=VALUE)</span></label>
+      <textarea name="env_vars" class="form-input" rows="2" style="resize:vertical;" placeholder="MY_VAR=value"></textarea>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Volumes <span class="form-hint">(one per line, /host:/container)</span></label>
+      <textarea name="volumes" class="form-input" rows="2" style="resize:vertical;"></textarea>
+    </div>
+
+    <div class="form-row" style="display:flex; gap:24px; flex-wrap:wrap;">
+      <div>
+        <label class="form-label">Restart Policy</label>
+        <select name="restart_policy" class="role-select">
+          <option value="no">No</option>
+          <option value="always">Always</option>
+          <option value="on-failure">On failure</option>
+          <option value="unless-stopped">Unless stopped</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label">Placement</label>
+        <div style="display:flex; gap:12px; align-items:center; margin-top:6px;">
+          <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
+            <input type="radio" name="placement" value="auto" checked
+                   onchange="document.getElementById('pin-select').style.display='none'"> Auto
+          </label>
+          <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
+            <input type="radio" name="placement" value="pin"
+                   onchange="document.getElementById('pin-select').style.display='inline-block'"> Pin to node
+          </label>
+          <select name="target_node" id="pin-select" class="role-select" style="display:none;">
+            {% for n in compute_nodes %}
+            <option value="{{ n.name }}">{{ n.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;">
+      <button type="submit" class="btn-primary">Deploy</button>
+    </div>
+  </form>
+  <div id="deploy-result" style="margin-top:12px;"></div>
+  {% endif %}
+</div>
+
+<!-- ── container list per node ─────────────────────────────────── -->
+
+{% for node in compute_nodes %}
+{% set containers = node_containers.get(node.name, []) %}
+<div class="section">
+  <div class="section-header-row">
+    <p class="section-label" style="margin-bottom:0;">
+      {{ node.name }}
+      <span style="color:#8b949e; font-size:12px; font-weight:400; text-transform:none; letter-spacing:0; margin-left:8px;">
+        {{ containers | length }} container{% if containers | length != 1 %}s{% endif %}
+      </span>
+    </p>
+    <a href="/nodes/{{ node.name }}" style="color:#58a6ff; font-size:12px;">Node detail →</a>
+  </div>
+
+  {% if containers %}
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Image</th>
+          <th>Status</th>
+          <th>Ports</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in containers %}
+        <tr>
+          <td><code style="font-size:12px;">{{ c.name }}</code></td>
+          <td style="color:#8b949e; font-size:12px;">{{ c.image }}</td>
+          <td>
+            <span style="font-size:12px; color:{% if c.state == 'running' %}#3fb950{% else %}#6e7681{% endif %};">
+              {{ c.status }}
+            </span>
+          </td>
+          <td style="color:#8b949e; font-size:11px; font-family:'Courier New',monospace; white-space:nowrap;">
+            {{ c.ports or '—' }}
+          </td>
+          <td>
+            <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+              {% if c.state == 'running' %}
+              <button class="btn-sm"
+                      hx-post="/containers/{{ node.name }}/{{ c.name }}/stop"
+                      hx-target="#r-{{ node.name }}-{{ c.name }}"
+                      hx-swap="innerHTML">Stop</button>
+              <button class="btn-sm"
+                      hx-post="/containers/{{ node.name }}/{{ c.name }}/restart"
+                      hx-target="#r-{{ node.name }}-{{ c.name }}"
+                      hx-swap="innerHTML">Restart</button>
+              {% else %}
+              <button class="btn-sm"
+                      hx-post="/containers/{{ node.name }}/{{ c.name }}/start"
+                      hx-target="#r-{{ node.name }}-{{ c.name }}"
+                      hx-swap="innerHTML">Start</button>
+              {% endif %}
+              <button class="btn-sm"
+                      style="color:#f85149; border-color:#f85149;"
+                      hx-delete="/containers/{{ node.name }}/{{ c.name }}"
+                      hx-target="#r-{{ node.name }}-{{ c.name }}"
+                      hx-swap="innerHTML"
+                      hx-confirm="Remove container {{ c.name }}? This cannot be undone.">Remove</button>
+              <span id="r-{{ node.name }}-{{ c.name }}" style="font-size:12px;"></span>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p style="color:#6e7681; font-size:13px; padding:4px 0;">No containers on this node.</p>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% endblock %}

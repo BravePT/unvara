@@ -58,13 +58,10 @@ def _render_chart_svg(rows: list[dict], hours: int = 1) -> str:
             f'<text x="{ML - 4}" y="{yg + 4:.1f}" class="chart-label-y">{pct}</text>'
         )
 
-    # X-axis time labels — ~6 evenly spaced
+    # X-axis time labels — exactly 6 evenly distributed positions
     label_count = min(6, n)
     if label_count > 1:
-        step = (n - 1) // (label_count - 1)
-        label_idxs = list(range(0, n, step))
-        if label_idxs[-1] != n - 1:
-            label_idxs.append(n - 1)
+        label_idxs = [round(i * (n - 1) / (label_count - 1)) for i in range(label_count)]
     else:
         label_idxs = [0]
 

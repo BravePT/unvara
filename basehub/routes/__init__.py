@@ -10,6 +10,7 @@ from routes import (
     audit,
     auth,
     cluster_api,
+    containers,
     dashboard,
     health,
     metrics,
@@ -25,6 +26,7 @@ def register(app: FastAPI) -> None:
     app.include_router(health.router)
     app.include_router(nodes.router)
     app.include_router(metrics.router)
+    app.include_router(containers.router)
     app.include_router(auth.router)
     app.include_router(audit.router)
     app.include_router(ssh_keys.router)
