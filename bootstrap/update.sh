@@ -362,6 +362,24 @@ if [ ! -f ${INSTALL_DIR}/data/authorized_keys ]; then
     chmod 600 ${INSTALL_DIR}/data/authorized_keys
 fi
 
+# 0.5.3: install Docker CE on compute nodes that don't have it yet
+NODE_ROLE=\$(python3 -c "import json; print(json.load(open('${INSTALL_DIR}/config.json')).get('role',''))" 2>/dev/null || echo "")
+if [ "\$NODE_ROLE" = "compute" ] && ! command -v docker >/dev/null 2>&1; then
+    echo "  → Installing Docker CE on compute node..."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get install -y ca-certificates curl >/dev/null 2>&1
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc 2>/dev/null
+    chmod a+r /etc/apt/keyrings/docker.asc
+    CODENAME=\$(. /etc/os-release && echo "\$VERSION_CODENAME")
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \$CODENAME stable" > /etc/apt/sources.list.d/docker.list
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null 2>&1
+    usermod -aG docker unvara
+    systemctl enable docker --now >/dev/null 2>&1
+    echo "  → Docker CE installed"
+fi
+
 # Restart service
 systemctl restart unvara-${name}
 HEALTH=""
