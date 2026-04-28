@@ -362,8 +362,11 @@ if [ ! -f ${INSTALL_DIR}/data/authorized_keys ]; then
     chmod 600 ${INSTALL_DIR}/data/authorized_keys
 fi
 
-# 0.5.3: install Docker CE on compute nodes that don't have it yet
-NODE_ROLE=\$(python3 -c "import json; print(json.load(open('${INSTALL_DIR}/config.json')).get('role',''))" 2>/dev/null || echo "")
+# install Docker CE on compute nodes that don't have it yet
+# read role from the DB (source of truth) — config.json may be stale or missing the field
+NODE_NAME=\$(python3 -c "import json; print(json.load(open('${INSTALL_DIR}/config.json')).get('node_name',''))" 2>/dev/null || echo "")
+DB_URL=\$(sed -n 's/^DB_URL=//p' "${INSTALL_DIR}/data/db.conf" 2>/dev/null)
+NODE_ROLE=\$(psql "\$DB_URL" -tAc "SELECT role FROM nodes WHERE name='\$NODE_NAME'" 2>/dev/null | tr -d '[:space:]' || echo "")
 if [ "\$NODE_ROLE" = "compute" ] && ! command -v docker >/dev/null 2>&1; then
     echo "  → Installing Docker CE on compute node..."
     export DEBIAN_FRONTEND=noninteractive

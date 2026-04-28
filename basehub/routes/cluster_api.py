@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 import watchdog
 from core import database, hmac_auth
-from config import _load_config
+from config import _load_config, _save_config
 from inter_node import _write_authorized_keys
 
 
@@ -89,6 +89,16 @@ async def cluster_sync(request: Request) -> JSONResponse:
     except Exception as exc:
         logger.warning(f"cluster_sync: upsert_nodes failed: {exc}")
         return JSONResponse({"error": "nodes upsert failed"}, status_code=500)
+
+    # Keep config.json role in sync with what the leader just pushed.
+    # Needed so update.sh and register_local_node() never see a stale role.
+    local_name = _load_config().get("node_name", "")
+    for n in nodes:
+        if n.get("name") == local_name and n.get("role"):
+            if n["role"] != _load_config().get("role", ""):
+                _save_config({"role": n["role"]})
+                logger.info(f"cluster_sync: updated config.json role → {n['role']!r}")
+            break
 
     try:
         database.upsert_users_from_sync(users)

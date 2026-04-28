@@ -232,7 +232,6 @@ def register_local_node(name: str, ip: str, role: str, node_id: int,
                 VALUES (%s, %s, %s, %s, 'alive', %s, %s, %s)
                 ON CONFLICT (name) DO UPDATE
                   SET ip            = EXCLUDED.ip,
-                      role          = EXCLUDED.role,
                       status        = 'alive',
                       wg_ip         = EXCLUDED.wg_ip,
                       wg_public_key = EXCLUDED.wg_public_key,
