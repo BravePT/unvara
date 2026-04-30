@@ -54,11 +54,12 @@ async def _pick_auto_target(nodes: list[dict]) -> dict | None:
     """Pick compute node with lowest weighted score (CPU 30%, RAM 40%, disk 30%).
     Hard floor: disqualify (return None score) if disk > 85% or RAM > 90%.
     Unreachable nodes score 100.0 and act as last-resort fallback.
+    Tie-break order: score → 1m load average → alphabetical name.
     Returns None only when every reachable node fails the hard floor."""
     if not nodes:
         return None
 
-    async def _score(node: dict) -> tuple[dict, float | None]:
+    async def _score(node: dict) -> tuple[dict, float | None, float]:
         fetch_ip = node.get("wg_ip") or node["ip"]
         try:
             headers = _sign_request("GET", "/node")
@@ -72,23 +73,25 @@ async def _pick_auto_target(nodes: list[dict]) -> dict | None:
                     cpu  = float(data.get("cpu_percent") or 0.0)
                     mem  = float((data.get("ram") or {}).get("percent") or 0.0)
                     disk = float((data.get("disk") or {}).get("percent") or 0.0)
+                    load = float(data.get("load_avg_1m") or 0.0)
                     if disk > 85.0 or mem > 90.0:
                         logger.info(
                             f"auto-placement: {node['name']} disqualified "
                             f"(disk={disk:.1f}%, mem={mem:.1f}%)"
                         )
-                        return node, None  # hard floor — explicitly disqualified
-                    return node, cpu * 0.3 + mem * 0.4 + disk * 0.3
+                        return node, None, load  # hard floor — explicitly disqualified
+                    return node, cpu * 0.3 + mem * 0.4 + disk * 0.3, load
         except Exception:
             pass
         logger.info(f"auto-placement: {node['name']} unreachable, using as fallback")
-        return node, 100.0  # unreachable — eligible as last resort
+        # Sentinel high load so unreachable nodes lose tie-breaks against responsive ones
+        return node, 100.0, 999.0
 
     results = await asyncio.gather(*[_score(n) for n in nodes])
-    eligible = [(n, s) for n, s in results if s is not None]
+    eligible = [(n, s, l) for n, s, l in results if s is not None]
     if not eligible:
         return None
-    return min(eligible, key=lambda x: (x[1], x[0]["name"]))[0]
+    return min(eligible, key=lambda x: (x[1], x[2], x[0]["name"]))[0]
 
 
 async def _proxy(

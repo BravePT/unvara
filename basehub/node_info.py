@@ -122,6 +122,10 @@ def _collect_node_info() -> NodeInfo:
     disk = psutil.disk_usage("/")
     config = _load_config()
     docker_installed, docker_version = _detect_docker()
+    try:
+        load_1m = round(os.getloadavg()[0], 2)
+    except (AttributeError, OSError):
+        load_1m = 0.0
     return NodeInfo(
         node_name=config.get("node_name", "basehub"),
         hostname=socket.gethostname(),
@@ -130,6 +134,7 @@ def _collect_node_info() -> NodeInfo:
         arch=platform.machine(),
         uptime=_format_uptime(psutil.boot_time()),
         cpu_percent=psutil.cpu_percent(interval=None),
+        load_avg_1m=load_1m,
         ram=RamInfo(
             used_gb=round(ram.used / 1024 ** 3, 2),
             total_gb=round(ram.total / 1024 ** 3, 2),

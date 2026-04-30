@@ -39,6 +39,7 @@ class NodeInfo(BaseModel):
     arch: str
     uptime: str
     cpu_percent: float
+    load_avg_1m: float = 0.0
     ram: RamInfo
     disk: DiskInfo
     role: str
