@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from core import database
 from core.heartbeat import check_nodes
@@ -213,14 +213,14 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
 
 
 @router.get("/api/node/diagnostics")
-async def api_node_diagnostics() -> dict:
+async def api_node_diagnostics() -> JSONResponse:
     """Return process list, system snapshot, and all containers for this node (HMAC)."""
     from core.docker_ops import list_containers
-    return {
+    return JSONResponse({
         "processes":  _process_list(),
         "system":     _system_snapshot(),
         "containers": list_containers(),
-    }
+    })
 
 
 @router.get("/nodes/{node_name}/diagnostics", response_class=HTMLResponse)
@@ -261,7 +261,7 @@ async def node_diagnostics(request: Request, node_name: str) -> HTMLResponse:
     return templates.TemplateResponse(
         request=request,
         name="node_diagnostics_fragment.html",
-        context={"data": data},
+        context={"data": data, "node_name": node_name},
     )
 
 

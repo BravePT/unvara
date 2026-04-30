@@ -73,10 +73,15 @@ async def _pick_auto_target(nodes: list[dict]) -> dict | None:
                     mem  = float((data.get("ram") or {}).get("percent") or 0.0)
                     disk = float((data.get("disk") or {}).get("percent") or 0.0)
                     if disk > 85.0 or mem > 90.0:
+                        logger.info(
+                            f"auto-placement: {node['name']} disqualified "
+                            f"(disk={disk:.1f}%, mem={mem:.1f}%)"
+                        )
                         return node, None  # hard floor — explicitly disqualified
                     return node, cpu * 0.3 + mem * 0.4 + disk * 0.3
         except Exception:
             pass
+        logger.info(f"auto-placement: {node['name']} unreachable, using as fallback")
         return node, 100.0  # unreachable — eligible as last resort
 
     results = await asyncio.gather(*[_score(n) for n in nodes])

@@ -81,7 +81,12 @@
       <tbody>
         {% for c in containers %}
         <tr>
-          <td style="font-family:'Courier New',monospace; font-size:12px; color:#c9d1d9;">{{ c.name }}</td>
+          <td>
+            <a href="/containers/{{ node_name }}/{{ c.name }}"
+               style="color:#c9d1d9; text-decoration:none; font-family:'Courier New',monospace; font-size:12px;">
+              {{ c.name }}
+            </a>
+          </td>
           <td style="color:#8b949e; font-size:12px;">{{ c.image }}</td>
           <td>
             <span style="font-size:12px; color:{% if c.state == 'running' %}#3fb950{% elif c.state == 'exited' %}#6e7681{% else %}#d29922{% endif %};">

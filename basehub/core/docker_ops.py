@@ -17,7 +17,10 @@ _VALID_RESTART = frozenset({"no", "always", "on-failure", "unless-stopped"})
 def _run(cmd: list[str], timeout: int = _TIMEOUT) -> tuple[int, str, str]:
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, r.stdout.strip(), r.stderr.strip()
+        # rstrip('\n\r') preserves trailing tabs in --format output; .strip()
+        # drops them and silently corrupts the tab-delimited parser when the
+        # last row has an empty trailing field (e.g. container with no ports).
+        return r.returncode, r.stdout.rstrip("\n\r"), r.stderr.strip()
     except subprocess.TimeoutExpired:
         return 1, "", "command timed out"
     except FileNotFoundError:
