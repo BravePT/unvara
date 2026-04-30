@@ -57,7 +57,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 or path.startswith("/api/ssh-keys/")
                 or path.startswith("/api/audit/")
                 or path.startswith("/api/metrics/")
-                or path.startswith("/api/containers")):
+                or path.startswith("/api/containers")
+                or path.startswith("/api/node/")):
             return await call_next(request)
         session = _get_session(request)
         if session is None:

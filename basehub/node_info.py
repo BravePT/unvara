@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import platform
 import socket
 import subprocess
@@ -268,6 +269,58 @@ async def _collect_all_nodes() -> list[dict]:
         }
 
     return list(await asyncio.gather(*[fetch_one(r) for r in all_records]))
+
+
+def _process_list(limit: int = 15) -> list[dict]:
+    """Top processes by memory (CPU accurate only after first HTMX refresh)."""
+    procs = []
+    for p in psutil.process_iter(['pid', 'name', 'cpu_percent', 'memory_percent']):
+        try:
+            procs.append({
+                "pid":  p.info['pid'],
+                "name": p.info['name'] or "",
+                "cpu":  round(p.info.get('cpu_percent') or 0.0, 1),
+                "mem":  round(p.info.get('memory_percent') or 0.0, 2),
+            })
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+    return sorted(procs, key=lambda p: (p["cpu"], p["mem"]), reverse=True)[:limit]
+
+
+_REAL_FS = frozenset({"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "vfat", "exfat", "ntfs"})
+
+
+def _system_snapshot() -> dict:
+    """Safe system summary: load avg, memory breakdown, disk per mount."""
+    mem = psutil.virtual_memory()
+    try:
+        load = os.getloadavg()
+    except (AttributeError, OSError):
+        load = (0.0, 0.0, 0.0)
+    disks = []
+    for part in psutil.disk_partitions(all=False):
+        if part.fstype not in _REAL_FS:
+            continue
+        try:
+            usage = psutil.disk_usage(part.mountpoint)
+            disks.append({
+                "mount":    part.mountpoint,
+                "total_gb": round(usage.total / 1024**3, 1),
+                "used_gb":  round(usage.used / 1024**3, 1),
+                "percent":  round(usage.percent, 1),
+            })
+        except (PermissionError, OSError):
+            pass
+    return {
+        "load_1":           round(load[0], 2),
+        "load_5":           round(load[1], 2),
+        "load_15":          round(load[2], 2),
+        "mem_total_gb":     round(mem.total / 1024**3, 2),
+        "mem_used_gb":      round(mem.used / 1024**3, 2),
+        "mem_available_gb": round(mem.available / 1024**3, 2),
+        "mem_percent":      round(mem.percent, 1),
+        "disks":            disks,
+    }
 
 
 def _get_node_stubs() -> list[dict]:

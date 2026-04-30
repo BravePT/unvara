@@ -28,7 +28,9 @@ from node_info import (
     _get_node_stubs,
     _has_ssh_key,
     _primary_ip,
+    _process_list,
     _remove_known_host,
+    _system_snapshot,
 )
 from templating import templates
 
@@ -207,6 +209,59 @@ async def node_card(request: Request, node_name: str) -> HTMLResponse:
         request=request,
         name="node_card_fragment.html",
         context={"node": node_data, "current_version": _load_version()},
+    )
+
+
+@router.get("/api/node/diagnostics")
+async def api_node_diagnostics() -> dict:
+    """Return process list, system snapshot, and all containers for this node (HMAC)."""
+    from core.docker_ops import list_containers
+    return {
+        "processes":  _process_list(),
+        "system":     _system_snapshot(),
+        "containers": list_containers(),
+    }
+
+
+@router.get("/nodes/{node_name}/diagnostics", response_class=HTMLResponse)
+async def node_diagnostics(request: Request, node_name: str) -> HTMLResponse:
+    if not _NODE_NAME_PATTERN.match(node_name):
+        return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
+
+    local_name = _load_config().get("node_name", "")
+    if node_name == local_name:
+        from core.docker_ops import list_containers
+        data = {
+            "processes":  _process_list(),
+            "system":     _system_snapshot(),
+            "containers": list_containers(),
+        }
+    else:
+        node = None
+        try:
+            node = database.get_node_by_name(node_name)
+        except Exception:
+            pass
+        if node is None:
+            return HTMLResponse('<p class="msg-err">Node not found.</p>', status_code=404)
+        fetch_ip = node.get("wg_ip") or node["ip"]
+        try:
+            headers = _sign_request("GET", "/api/node/diagnostics")
+            async with _async_client(fetch_ip, 8.0) as client:
+                resp = await client.get(
+                    f"http://{fetch_ip}:{BASEHUB_PORT}/api/node/diagnostics",
+                    headers=headers,
+                )
+                if resp.status_code != 200:
+                    return HTMLResponse('<p class="msg-err">Diagnostics fetch failed.</p>')
+                data = resp.json()
+        except Exception as exc:
+            return HTMLResponse(f'<p class="msg-err">Error: {exc}</p>')
+
+    return templates.TemplateResponse(
+        request=request,
+        name="node_diagnostics_fragment.html",
+        context={"data": data},
     )
 
 

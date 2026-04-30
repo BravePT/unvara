@@ -1197,6 +1197,24 @@ body {
   font-size: 11px;
 }
 
+/* ── diagnostics ────────────────────────────────────────────────── */
+
+.diag-value {
+  color: #c9d1d9;
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+}
+
+.diag-hint {
+  color: #6e7681;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── container logs ─────────────────────────────────────────────── */
+
 .container-logs {
   background: #0d1117;
   border: 1px solid #21262d;

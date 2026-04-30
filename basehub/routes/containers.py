@@ -51,11 +51,14 @@ async def _fetch_containers(node: dict) -> tuple[str, list[dict]]:
 
 
 async def _pick_auto_target(nodes: list[dict]) -> dict | None:
-    """Pick compute node with lowest CPU%. Alphabetical tiebreak."""
+    """Pick compute node with lowest weighted score (CPU 30%, RAM 40%, disk 30%).
+    Hard floor: disqualify (return None score) if disk > 85% or RAM > 90%.
+    Unreachable nodes score 100.0 and act as last-resort fallback.
+    Returns None only when every reachable node fails the hard floor."""
     if not nodes:
         return None
 
-    async def _cpu(node: dict) -> tuple[dict, float]:
+    async def _score(node: dict) -> tuple[dict, float | None]:
         fetch_ip = node.get("wg_ip") or node["ip"]
         try:
             headers = _sign_request("GET", "/node")
@@ -65,13 +68,22 @@ async def _pick_auto_target(nodes: list[dict]) -> dict | None:
                     headers=headers,
                 )
                 if resp.status_code == 200:
-                    return node, float(resp.json().get("cpu_percent", 100.0))
+                    data = resp.json()
+                    cpu  = float(data.get("cpu_percent") or 0.0)
+                    mem  = float((data.get("ram") or {}).get("percent") or 0.0)
+                    disk = float((data.get("disk") or {}).get("percent") or 0.0)
+                    if disk > 85.0 or mem > 90.0:
+                        return node, None  # hard floor — explicitly disqualified
+                    return node, cpu * 0.3 + mem * 0.4 + disk * 0.3
         except Exception:
             pass
-        return node, 100.0
+        return node, 100.0  # unreachable — eligible as last resort
 
-    results = await asyncio.gather(*[_cpu(n) for n in nodes])
-    return min(results, key=lambda x: (x[1], x[0]["name"]))[0]
+    results = await asyncio.gather(*[_score(n) for n in nodes])
+    eligible = [(n, s) for n, s in results if s is not None]
+    if not eligible:
+        return None
+    return min(eligible, key=lambda x: (x[1], x[0]["name"]))[0]
 
 
 async def _proxy(
@@ -205,7 +217,7 @@ async def containers_deploy(
         node = await _pick_auto_target(targets)
 
     if node is None:
-        return HTMLResponse('<p class="msg-err">Could not determine a deployment target.</p>')
+        return HTMLResponse('<p class="msg-err">No suitable node — all compute nodes exceed resource limits (disk &gt; 85% or RAM &gt; 90%). Free up space before deploying.</p>')
 
     payload = json.dumps({
         "image":          image,
@@ -229,7 +241,7 @@ async def containers_deploy(
 
     if ok:
         resp = HTMLResponse(f'<p class="msg-ok">Deployed on <strong>{node["name"]}</strong>.</p>')
-        resp.headers["HX-Refresh"] = "true"
+        resp.headers["HX-Redirect"] = "/containers"
         return resp
     return HTMLResponse(f'<p class="msg-err">Deploy failed on {node["name"]}: {msg}</p>')
 

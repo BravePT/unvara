@@ -79,7 +79,8 @@ class HMACMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if (path not in SIGNED_PATHS
                 and not path.startswith("/api/wg/peer/")
-                and not path.startswith("/api/containers")):
+                and not path.startswith("/api/containers")
+                and not path.startswith("/api/node/")):
             return await call_next(request)
 
         # Loopback is trusted — self-to-self requests (update.sh health

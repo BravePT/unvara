@@ -78,6 +78,19 @@
     </div>
   </form>
   <div id="deploy-result" style="margin-top:12px;"></div>
+  <script>
+  (function() {
+    var sel = document.getElementById('pin-select');
+    var radios = document.querySelectorAll('input[name="placement"]');
+    radios.forEach(function(r) {
+      r.addEventListener('change', function() {
+        sel.style.display = this.value === 'pin' ? 'inline-block' : 'none';
+      });
+    });
+    var checked = document.querySelector('input[name="placement"]:checked');
+    if (checked && checked.value === 'pin') sel.style.display = 'inline-block';
+  })();
+  </script>
   {% endif %}
 </div>
 

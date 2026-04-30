@@ -178,6 +178,20 @@ function setActiveTab(btn) {
   </div>
 </div>
 
+<!-- ── diagnostics ─────────────────────────────────────────────── -->
+
+{% if reachable %}
+<div class="section">
+  <p class="section-label">Diagnostics</p>
+  <div id="diagnostics-panel"
+       hx-get="/nodes/{{ node.name }}/diagnostics"
+       hx-trigger="load, every 10s"
+       hx-swap="innerHTML">
+    <p style="color:#8b949e; font-size:13px;">Loading…</p>
+  </div>
+</div>
+{% endif %}
+
 {% if not reachable %}
 <div class="remove-node-section">
   <p class="remove-warning">
