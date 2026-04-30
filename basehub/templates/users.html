@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">Users</div>
+  <div class="page-subtitle">Manage who can log in to BaseHub</div>
+</div>
+
+<!-- ── user list ────────────────────────────────────────────────── -->
+
+<div class="section">
+  <div class="section-header">
+    <p class="section-label">User Accounts</p>
+    <button id="btn-add-user" class="btn-refresh"
+            onclick="document.getElementById('add-user-form').style.display='block'; this.style.display='none';">
+      ＋ Add User
+    </button>
+  </div>
+
+  <!-- add user inline form -->
+  <div id="add-user-form" style="display:none; margin-bottom:16px;">
+    <div class="form-card">
+      <form hx-post="/settings/users/add"
+            hx-target="#add-user-result"
+            hx-swap="innerHTML">
+
+        <div class="form-row">
+          <label class="form-label" for="new-username">
+            Username
+            <span class="form-hint">2–32 chars, lowercase letters, numbers, hyphens, underscores</span>
+          </label>
+          <input class="form-input" id="new-username" name="username" type="text"
+                 placeholder="alice" maxlength="32" autocomplete="off" required>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="new-password">
+            Password
+            <span class="form-hint">minimum 8 characters</span>
+          </label>
+          <input class="form-input" id="new-password" name="password" type="password"
+                 placeholder="••••••••" minlength="8" autocomplete="new-password" required>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Role</label>
+          <div style="display:flex; gap:20px; align-items:center; margin-top:4px;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; color:#c9d1d9; font-size:13px;">
+              <input type="radio" name="role" value="viewer" checked> viewer
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; color:#c9d1d9; font-size:13px;">
+              <input type="radio" name="role" value="admin"> admin
+            </label>
+          </div>
+          <span class="form-hint" style="margin-top:4px; display:block;">
+            Admins can manage users, SSH keys, and cluster settings. Viewers are read-only.
+          </span>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn-primary" type="submit">Create User</button>
+          <button class="btn-cancel" type="button"
+                  onclick="document.getElementById('add-user-form').style.display='none'; document.getElementById('btn-add-user').style.display='';">
+            ✕ Cancel
+          </button>
+        </div>
+
+      </form>
+      <div id="add-user-result" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- user table -->
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Role</th>
+          <th>Created</th>
+          <th>Last Login</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td style="color:#c9d1d9; font-family:'Courier New',monospace; font-size:13px;">
+            {{ u.username }}
+            {% if u.username == current_user %}
+            <span style="color:#6e7681; font-size:11px;">(you)</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if u.role == "admin" %}
+            <span style="color:#d29922; font-size:12px; font-weight:600;">admin</span>
+            {% else %}
+            <span style="color:#8b949e; font-size:12px;">viewer</span>
+            {% endif %}
+          </td>
+          <td style="color:#8b949e; font-size:12px;">{{ u.created_at_fmt }}</td>
+          <td style="color:#8b949e; font-size:12px;">{{ u.last_login_fmt }}</td>
+          <td>
+            <span id="user-err-{{ u.id }}" style="font-size:12px;"></span>
+            {% if u.username != current_user %}
+            <button class="btn-cancel"
+                    style="color:#f85149; font-size:12px;"
+                    hx-post="/settings/users/{{ u.username }}/delete"
+                    hx-target="#user-err-{{ u.id }}"
+                    hx-swap="innerHTML"
+                    hx-confirm="Delete user '{{ u.username }}'? This cannot be undone.">
+              Delete
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

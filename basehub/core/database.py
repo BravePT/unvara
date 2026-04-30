@@ -642,6 +642,33 @@ def update_last_login(username: str) -> None:
         conn.commit()
 
 
+def list_users() -> list[dict]:
+    """Return all users ordered by creation date."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, username, role, created_at, last_login FROM users ORDER BY created_at ASC"
+            )
+            return [dict(r) for r in cur.fetchall()]
+
+
+def delete_user(username: str) -> None:
+    """Delete a user by username."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM users WHERE username = %s", (username,))
+        conn.commit()
+    logger.info(f"User deleted: {username!r}")
+
+
+def count_admins() -> int:
+    """Return the number of users with admin role."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+            return cur.fetchone()[0]
+
+
 # ── jobs ───────────────────────────────────────────────────────────────────────
 
 def create_job(job_id: str, node_name: str, node_ip: str, node_role: str) -> None:
