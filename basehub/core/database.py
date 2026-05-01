@@ -1584,3 +1584,14 @@ def append_runbook_job_output(job_id: int, chunk: str) -> None:
                 (chunk, job_id),
             )
         conn.commit()
+
+
+def set_runbook_job_output(job_id: int, output: str) -> None:
+    """Overwrite the full output column (used for post-job redaction sweep)."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE runbook_jobs SET output = %s WHERE id = %s",
+                (output, job_id),
+            )
+        conn.commit()

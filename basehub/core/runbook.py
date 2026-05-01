@@ -18,6 +18,7 @@ ANSIBLE_CWD      = Path("/opt/unvara/ansible")
 SSH_KEY          = Path("/root/.ssh/id_unvara")
 SECRETS_DIR      = "/run/unvara/secrets"
 JOB_TIMEOUT      = 1800  # seconds
+_REDACT_MIN_LEN  = 8     # don't redact values shorter than this (avoids false positives)
 
 
 def submit(
@@ -64,13 +65,18 @@ def _ssh(wg_ip: str, cmd: str, stdin_data: bytes | None = None) -> subprocess.Co
     )
 
 
-def _inject_secrets(wg_ip: str, secret_names: list, job_id: int) -> list[str]:
+def _inject_secrets(
+    wg_ip: str,
+    secret_names: list,
+    job_id: int,
+) -> tuple[list[str], set[str]]:
     """Decrypt and write each secret to /run/unvara/secrets/<name> on the target node.
 
     The secret value travels via stdin — it never appears in command args or logs.
-    Returns the names that were successfully injected.
+    Returns (injected_names, plaintext_values_for_redaction).
     """
     injected: list[str] = []
+    redact_values: set[str] = set()
     _ssh(wg_ip, f"mkdir -p {SECRETS_DIR} && chmod 700 {SECRETS_DIR}")
 
     for name in secret_names:
@@ -81,10 +87,11 @@ def _inject_secrets(wg_ip: str, secret_names: list, job_id: int) -> list[str]:
                     job_id, f"[warn] secret '{name}' not found — skipped\n"
                 )
                 continue
+            value = row["value"]
             result = _ssh(
                 wg_ip,
                 f"cat > {SECRETS_DIR}/{name} && chmod 600 {SECRETS_DIR}/{name}",
-                stdin_data=row["value"].encode(),
+                stdin_data=value.encode(),
             )
             if result.returncode != 0:
                 database.append_runbook_job_output(
@@ -93,13 +100,40 @@ def _inject_secrets(wg_ip: str, secret_names: list, job_id: int) -> list[str]:
                 )
             else:
                 injected.append(name)
+                # Collect for output redaction — value never logged, used only for string matching
+                if len(value) >= _REDACT_MIN_LEN:
+                    redact_values.add(value)
                 database.touch_workload_secret(row["id"])
         except Exception as exc:
             database.append_runbook_job_output(
                 job_id, f"[warn] secret injection error for '{name}': {exc}\n"
             )
 
-    return injected
+    return injected, redact_values
+
+
+def _apply_redaction(text: str, redact_values: set[str]) -> str:
+    for val in redact_values:
+        if val in text:
+            text = text.replace(val, "[REDACTED]")
+    return text
+
+
+def _finalize_output_redaction(job_id: int, redact_values: set[str]) -> None:
+    """Final sweep of the full accumulated output after the job ends.
+
+    Catches any values that were split across batch boundaries during streaming.
+    """
+    if not redact_values:
+        return
+    job = database.get_runbook_job(job_id)
+    if not job:
+        return
+    output = job.get("output") or ""
+    modified = _apply_redaction(output, redact_values)
+    if modified != output:
+        database.set_runbook_job_output(job_id, modified)
+        logger.info(f"[runbook-{job_id}] redacted secret values from accumulated output")
 
 
 def _cleanup_secrets(wg_ip: str, secret_names: list) -> None:
@@ -122,8 +156,15 @@ def _run(
     """Background thread: execute ansible-playbook and stream output to the DB."""
     database.set_runbook_job_started(job_id)
 
+    # _redact_values is populated after secret injection; _out() reads it on every call.
+    # Mutate in-place so the closure always sees the current state.
+    _redact_values: set[str] = set()
+
     def _out(chunk: str) -> None:
-        database.append_runbook_job_output(job_id, chunk)
+        database.append_runbook_job_output(
+            job_id,
+            _apply_redaction(chunk, _redact_values) if _redact_values else chunk,
+        )
 
     _wg_ip: str = ""
     _injected: list[str] = []
@@ -144,10 +185,11 @@ def _run(
             database.set_runbook_job_finished(job_id, "failed", None)
             return
 
-        # Inject secrets before Ansible runs
+        # Inject secrets and collect plaintext values for redaction
         if secrets_used:
             _out(f"[info] injecting {len(secrets_used)} secret(s) to {SECRETS_DIR}/\n")
-            _injected = _inject_secrets(_wg_ip, secrets_used, job_id)
+            _injected, new_redact = _inject_secrets(_wg_ip, secrets_used, job_id)
+            _redact_values.update(new_redact)  # mutate in-place — _out() sees this immediately
             _out(f"[info] {len(_injected)} secret(s) ready\n\n")
 
         # Write temp inventory
@@ -201,7 +243,7 @@ def _run(
         timer = threading.Timer(JOB_TIMEOUT, _kill)
         timer.start()
 
-        # Stream output in 10-line batches
+        # Stream output in 10-line batches, redacting on every write
         batch: list[str] = []
         for line in proc.stdout:
             batch.append(line)
@@ -219,10 +261,14 @@ def _run(
         _out(f"\n[info] finished — exit code {exit_code}\n")
         database.set_runbook_job_finished(job_id, status, exit_code)
 
+        # Final sweep — catches anything that spanned batch boundaries
+        _finalize_output_redaction(job_id, _redact_values)
+
     except Exception as exc:
         logger.exception(f"[runbook-{job_id}] unhandled error: {exc}")
         _out(f"\n[error] unexpected error: {exc}\n")
         database.set_runbook_job_finished(job_id, "failed", None)
+        _finalize_output_redaction(job_id, _redact_values)
         if timer:
             try:
                 timer.cancel()

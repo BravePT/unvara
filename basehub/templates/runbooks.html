@@ -19,6 +19,9 @@
       <strong>Security note:</strong> Never paste private keys or secrets directly into the playbook.
       Store them in <a href="/settings/secrets" style="color:#d29922;">Secrets</a> and reference
       the injected path <code style="color:#d29922;">/run/unvara/secrets/&lt;name&gt;</code> instead.
+      Unvara redacts injected secret values from job output, but avoid printing secret file
+      contents in your playbook — use <code style="color:#d29922;">no_log: true</code> on tasks
+      that handle secrets.
     </div>
 
     <form id="runbook-form"
