@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">Account</div>
+  <div class="page-subtitle">Change your password</div>
+</div>
+
+<div class="section" style="max-width:480px;">
+  <div class="form-card">
+    <form hx-post="/settings/account"
+          hx-target="#account-msg"
+          hx-swap="innerHTML">
+
+      <div class="form-row">
+        <label class="form-label" for="current-password">Current password</label>
+        <input class="form-input" id="current-password" name="current_password"
+               type="password" autocomplete="current-password" required>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label" for="new-password">
+          New password
+          <span class="form-hint">minimum 8 characters</span>
+        </label>
+        <input class="form-input" id="new-password" name="new_password"
+               type="password" autocomplete="new-password" minlength="8" required>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label" for="confirm-password">Confirm new password</label>
+        <input class="form-input" id="confirm-password" name="confirm_password"
+               type="password" autocomplete="new-password" required>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn-primary" type="submit">Update Password</button>
+      </div>
+
+    </form>
+    <div id="account-msg" style="margin-top:12px; min-height:1.5em;"></div>
+  </div>
+</div>
+
+{% endblock %}

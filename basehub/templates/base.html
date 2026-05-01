@@ -26,8 +26,11 @@
       </ul>
       <div class="nav-section-label">Settings</div>
       <ul class="nav-links">
+        {% if request.state.session_user.r == 'admin' %}
         <li><a href="/settings/users" class="nav-link {% if active == 'settings' %}active{% endif %}">Users</a></li>
         <li><a href="/settings/ssh-keys" class="nav-link {% if active == 'settings' %}active{% endif %}">SSH Keys</a></li>
+        {% endif %}
+        <li><a href="/settings/account" class="nav-link {% if active == 'account' %}active{% endif %}">Account</a></li>
       </ul>
       <div style="margin-top:auto; padding:16px 8px 0;">
         <form method="post" action="/logout">

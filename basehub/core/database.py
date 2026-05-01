@@ -669,6 +669,19 @@ def count_admins() -> int:
             return cur.fetchone()[0]
 
 
+def update_password(username: str, new_hash: str) -> bool:
+    """Update the password hash for a user. Returns True if a row was updated."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET password_hash = %s WHERE username = %s",
+                (new_hash, username),
+            )
+            updated = cur.rowcount > 0
+        conn.commit()
+    return updated
+
+
 # ── jobs ───────────────────────────────────────────────────────────────────────
 
 def create_job(job_id: str, node_name: str, node_ip: str, node_role: str) -> None:
