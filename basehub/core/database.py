@@ -240,6 +240,17 @@ def init_db() -> None:
                     is_active    BOOLEAN NOT NULL DEFAULT true
                 )
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS workload_secrets (
+                    id           SERIAL PRIMARY KEY,
+                    name         VARCHAR(64) NOT NULL UNIQUE,
+                    description  VARCHAR(256),
+                    ciphertext   TEXT NOT NULL,
+                    created_by   VARCHAR(64) NOT NULL,
+                    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    last_used_at TIMESTAMPTZ
+                )
+            """)
         conn.commit()
     cleanup_expired_sessions(86400 * 7)
     logger.info("Database tables initialised")
@@ -1372,5 +1383,96 @@ def delete_node_secret(node_name: str) -> None:
             cur.execute(
                 "DELETE FROM node_secrets WHERE node_name = %s",
                 (node_name,),
+            )
+        conn.commit()
+
+
+# ── workload secrets ───────────────────────────────────────────────────────────
+
+def create_workload_secret(
+    name: str, ciphertext: str, created_by: str, description: str = ""
+) -> int:
+    """Store an encrypted workload secret. Returns the new row id."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO workload_secrets (name, description, ciphertext, created_by)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id
+                """,
+                (name, description or None, ciphertext, created_by),
+            )
+            row_id = cur.fetchone()[0]
+        conn.commit()
+    return row_id
+
+
+def list_workload_secrets() -> list[dict]:
+    """Return all secrets — name, description, metadata. No ciphertext."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT id, name, description, created_by, created_at, last_used_at
+                FROM workload_secrets
+                ORDER BY created_at DESC
+            """)
+            return [dict(r) for r in cur.fetchall()]
+
+
+def get_workload_secret(secret_id: int) -> dict | None:
+    """Return a secret including decrypted value. Returns None if not found."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, name, description, ciphertext, created_by, created_at "
+                "FROM workload_secrets WHERE id = %s",
+                (secret_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            r = dict(row)
+            r["value"] = crypto.decrypt(r.pop("ciphertext"))
+            return r
+
+
+def get_workload_secret_by_name(name: str) -> dict | None:
+    """Return a secret by name including decrypted value. Returns None if not found."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, name, description, ciphertext, created_by, created_at "
+                "FROM workload_secrets WHERE name = %s",
+                (name,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            r = dict(row)
+            r["value"] = crypto.decrypt(r.pop("ciphertext"))
+            return r
+
+
+def delete_workload_secret(secret_id: int) -> bool:
+    """Hard-delete a secret. Returns True if a row was deleted."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM workload_secrets WHERE id = %s",
+                (secret_id,),
+            )
+            deleted = cur.rowcount > 0
+        conn.commit()
+    return deleted
+
+
+def touch_workload_secret(secret_id: int) -> None:
+    """Update last_used_at for a secret (called at injection time)."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE workload_secrets SET last_used_at = now() WHERE id = %s",
+                (secret_id,),
             )
         conn.commit()

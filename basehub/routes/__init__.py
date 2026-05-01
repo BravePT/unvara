@@ -18,6 +18,7 @@ from routes import (
     health,
     metrics,
     nodes,
+    secrets,
     sessions,
     ssh_keys,
     sync_api,
@@ -40,6 +41,7 @@ def register(app: FastAPI) -> None:
     app.include_router(api_v1.router)
     app.include_router(users.router)
     app.include_router(ssh_keys.router)
+    app.include_router(secrets.router)
     app.include_router(wg_api.router)
     app.include_router(cluster_api.router)
     app.include_router(sync_api.router)
