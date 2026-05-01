@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">Active Sessions</div>
+  <div class="page-subtitle">{% if is_admin %}All active sessions across all users{% else %}Your active sessions{% endif %}</div>
+</div>
+
+<div class="section">
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          {% if is_admin %}<th>User</th>{% endif %}
+          <th>Session</th>
+          <th>IP</th>
+          <th>Started</th>
+          <th>Last Active</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sessions %}
+        <tr>
+          {% if is_admin %}
+          <td style="color:#c9d1d9; font-family:'Courier New',monospace; font-size:13px;">{{ s.username }}</td>
+          {% endif %}
+          <td style="color:#8b949e; font-family:'Courier New',monospace; font-size:12px;">
+            {{ s.id_short }}…
+            {% if s.is_current %}
+            <span style="color:#3fb950; font-size:11px;">(this session)</span>
+            {% endif %}
+          </td>
+          <td style="color:#8b949e; font-size:12px;">{{ s.ip or "—" }}</td>
+          <td style="color:#8b949e; font-size:12px;">{{ s.created_at_fmt }}</td>
+          <td style="color:#8b949e; font-size:12px;">{{ s.last_seen_at_fmt }}</td>
+          <td>
+            <span id="ses-err-{{ loop.index }}" style="font-size:12px;"></span>
+            {% if not s.is_current %}
+            <button class="btn-cancel"
+                    style="color:#f85149; font-size:12px;"
+                    hx-post="/settings/sessions/{{ s.id }}/revoke"
+                    hx-target="#ses-err-{{ loop.index }}"
+                    hx-swap="innerHTML"
+                    hx-confirm="Revoke this session? The user will be signed out.">
+              Revoke
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not sessions %}
+        <tr>
+          <td colspan="{% if is_admin %}6{% else %}5{% endif %}"
+              style="color:#8b949e; font-size:13px; text-align:center; padding:24px;">
+            No active sessions.
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

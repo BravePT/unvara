@@ -211,7 +211,24 @@ def init_db() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_metrics_history_node_time "
                 "ON metrics_history (node_name, sampled_at DESC)"
             )
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS sessions (
+                    id           TEXT PRIMARY KEY,
+                    username     VARCHAR(64) NOT NULL,
+                    role         VARCHAR(32) NOT NULL,
+                    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    ip           VARCHAR(45),
+                    user_agent   VARCHAR(200),
+                    is_active    BOOLEAN NOT NULL DEFAULT true
+                )
+            """)
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_sessions_username_active "
+                "ON sessions (username) WHERE is_active = true"
+            )
         conn.commit()
+    cleanup_expired_sessions(86400 * 7)
     logger.info("Database tables initialised")
 
 
@@ -680,6 +697,109 @@ def update_password(username: str, new_hash: str) -> bool:
             updated = cur.rowcount > 0
         conn.commit()
     return updated
+
+
+# ── sessions ──────────────────────────────────────────────────────────────────
+
+def create_session(session_id: str, username: str, role: str,
+                   ip: str, user_agent: str) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO sessions (id, username, role, ip, user_agent)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (
+                session_id, username, role,
+                ip[:45] if ip else None,
+                user_agent[:200] if user_agent else None,
+            ))
+        conn.commit()
+
+
+def get_session(session_id: str) -> dict | None:
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, username, role, created_at, last_seen_at, ip, user_agent, is_active "
+                "FROM sessions WHERE id = %s",
+                (session_id,),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+
+def touch_session(session_id: str) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE sessions SET last_seen_at = now() WHERE id = %s AND is_active = true",
+                (session_id,),
+            )
+        conn.commit()
+
+
+def deactivate_session(session_id: str) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE sessions SET is_active = false WHERE id = %s",
+                (session_id,),
+            )
+        conn.commit()
+
+
+def deactivate_all_sessions_for_user(username: str) -> int:
+    """Deactivate all active sessions for a user. Returns count deactivated."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE sessions SET is_active = false "
+                "WHERE username = %s AND is_active = true",
+                (username,),
+            )
+            count = cur.rowcount
+        conn.commit()
+    return count
+
+
+def list_sessions(username: str | None = None) -> list[dict]:
+    """Return active sessions ordered by last_seen_at descending.
+
+    If username is given, only that user's sessions; otherwise all sessions.
+    """
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            if username:
+                cur.execute("""
+                    SELECT id, username, role, created_at, last_seen_at, ip, user_agent
+                    FROM sessions WHERE is_active = true AND username = %s
+                    ORDER BY last_seen_at DESC
+                """, (username,))
+            else:
+                cur.execute("""
+                    SELECT id, username, role, created_at, last_seen_at, ip, user_agent
+                    FROM sessions WHERE is_active = true
+                    ORDER BY last_seen_at DESC
+                """)
+            return [dict(r) for r in cur.fetchall()]
+
+
+def cleanup_expired_sessions(max_age_seconds: int) -> int:
+    """Delete inactive sessions and sessions not seen within max_age_seconds."""
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    DELETE FROM sessions
+                    WHERE is_active = false
+                       OR last_seen_at < now() - make_interval(secs => %s)
+                """, (max_age_seconds,))
+                count = cur.rowcount
+            conn.commit()
+        return count
+    except Exception as exc:
+        logger.warning(f"cleanup_expired_sessions: {exc}")
+        return 0
 
 
 # ── jobs ───────────────────────────────────────────────────────────────────────

@@ -120,7 +120,9 @@ async def login_post(
         )
         asyncio.create_task(_push_cluster_state_to_peers())
         response = RedirectResponse(url="/", status_code=303)
-        _set_session_cookie(response, username, "admin")
+        _set_session_cookie(response, username, "admin",
+                            ip=_request_ip(request),
+                            user_agent=request.headers.get("user-agent", ""))
         return response
 
     # Normal login
@@ -148,7 +150,9 @@ async def login_post(
         action="login", target=username, details={"role": user["role"]},
     )
     response = RedirectResponse(url="/", status_code=303)
-    _set_session_cookie(response, username, user["role"])
+    _set_session_cookie(response, username, user["role"],
+                        ip=_request_ip(request),
+                        user_agent=request.headers.get("user-agent", ""))
     return response
 
 
@@ -156,6 +160,13 @@ async def login_post(
 async def logout(request: Request) -> RedirectResponse:
     session = _get_session(request)
     actor = session.get("u", "unknown") if session else "unknown"
+    if session:
+        sid = session.get("sid")
+        if sid:
+            try:
+                database.deactivate_session(sid)
+            except Exception:
+                pass
     database.log_audit(actor=actor, actor_ip=_request_ip(request), action="logout")
     response = RedirectResponse(url="/login", status_code=303)
     response.delete_cookie(_SESSION_COOKIE)

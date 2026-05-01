@@ -107,6 +107,7 @@ async def settings_users_delete(request: Request, username: str) -> HTMLResponse
         )
 
     database.delete_user(username)
+    database.deactivate_all_sessions_for_user(username)
     entry = _log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="user_deleted", target=username,

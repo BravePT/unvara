@@ -1,11 +1,14 @@
 """Session cookies + AuthMiddleware (session-gated paths)."""
 
+import secrets
+
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import SESSION_CONF, _SESSION_COOKIE, _SESSION_MAX_AGE
+from core import database
 
 
 def _load_session_secret() -> str:
@@ -24,18 +27,36 @@ def _get_signer() -> URLSafeTimedSerializer:
 
 
 def _get_session(request: Request) -> dict | None:
-    """Decode and validate the signed session cookie. Returns payload or None."""
+    """Decode the signed cookie, look up the session in DB, return payload or None."""
     token = request.cookies.get(_SESSION_COOKIE, "")
     if not token:
         return None
     try:
-        return _get_signer().loads(token, max_age=_SESSION_MAX_AGE)
+        payload = _get_signer().loads(token, max_age=_SESSION_MAX_AGE)
     except (BadSignature, SignatureExpired):
         return None
+    session_id = payload.get("sid")
+    if not session_id:
+        # Legacy cookie without sid — treat as expired
+        return None
+    try:
+        session = database.get_session(session_id)
+    except Exception:
+        return None
+    if session is None or not session.get("is_active"):
+        return None
+    try:
+        database.touch_session(session_id)
+    except Exception:
+        pass
+    return {"u": session["username"], "r": session["role"], "sid": session_id}
 
 
-def _set_session_cookie(response, username: str, role: str) -> None:
-    token = _get_signer().dumps({"u": username, "r": role})
+def _set_session_cookie(response, username: str, role: str,
+                        ip: str = "", user_agent: str = "") -> None:
+    session_id = secrets.token_urlsafe(32)
+    database.create_session(session_id, username, role, ip, user_agent)
+    token = _get_signer().dumps({"sid": session_id})
     response.set_cookie(
         key=_SESSION_COOKIE,
         value=token,
