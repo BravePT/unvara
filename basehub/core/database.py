@@ -251,6 +251,27 @@ def init_db() -> None:
                     last_used_at TIMESTAMPTZ
                 )
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS runbook_jobs (
+                    id            SERIAL PRIMARY KEY,
+                    target_node   VARCHAR(64) NOT NULL,
+                    playbook      TEXT NOT NULL,
+                    playbook_hash VARCHAR(64) NOT NULL,
+                    variables     JSONB NOT NULL DEFAULT '[]',
+                    secrets_used  JSONB NOT NULL DEFAULT '[]',
+                    status        VARCHAR(16) NOT NULL DEFAULT 'pending',
+                    output        TEXT NOT NULL DEFAULT '',
+                    exit_code     INTEGER,
+                    created_by    VARCHAR(64) NOT NULL,
+                    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    started_at    TIMESTAMPTZ,
+                    finished_at   TIMESTAMPTZ
+                )
+            """)
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_runbook_jobs_created "
+                "ON runbook_jobs (created_at DESC)"
+            )
         conn.commit()
     cleanup_expired_sessions(86400 * 7)
     logger.info("Database tables initialised")
@@ -1474,5 +1495,92 @@ def touch_workload_secret(secret_id: int) -> None:
             cur.execute(
                 "UPDATE workload_secrets SET last_used_at = now() WHERE id = %s",
                 (secret_id,),
+            )
+        conn.commit()
+
+
+# ── runbook jobs ───────────────────────────────────────────────────────────────
+
+def create_runbook_job(
+    target_node: str,
+    playbook: str,
+    playbook_hash: str,
+    variables: list,
+    secrets_used: list,
+    created_by: str,
+) -> int:
+    """Insert a new runbook job and return its id."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO runbook_jobs
+                    (target_node, playbook, playbook_hash, variables, secrets_used, created_by)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    target_node, playbook, playbook_hash,
+                    json.dumps(variables), json.dumps(secrets_used),
+                    created_by,
+                ),
+            )
+            row_id = cur.fetchone()[0]
+        conn.commit()
+    return row_id
+
+
+def get_runbook_job(job_id: int) -> dict | None:
+    """Return a single runbook job by id."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT * FROM runbook_jobs WHERE id = %s",
+                (job_id,),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+
+def list_runbook_jobs(limit: int = 30) -> list[dict]:
+    """Return recent runbook jobs, newest first."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, target_node, playbook_hash, variables, secrets_used, "
+                "status, exit_code, created_by, created_at, started_at, finished_at "
+                "FROM runbook_jobs ORDER BY created_at DESC LIMIT %s",
+                (limit,),
+            )
+            return [dict(r) for r in cur.fetchall()]
+
+
+def set_runbook_job_started(job_id: int) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE runbook_jobs SET status = 'running', started_at = now() WHERE id = %s",
+                (job_id,),
+            )
+        conn.commit()
+
+
+def set_runbook_job_finished(job_id: int, status: str, exit_code: int | None) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE runbook_jobs SET status = %s, exit_code = %s, finished_at = now() WHERE id = %s",
+                (status, exit_code, job_id),
+            )
+        conn.commit()
+
+
+def append_runbook_job_output(job_id: int, chunk: str) -> None:
+    """Append a chunk of text to the job output column."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE runbook_jobs SET output = output || %s WHERE id = %s",
+                (chunk, job_id),
             )
         conn.commit()

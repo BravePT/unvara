@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">Runbooks</div>
+  <div class="page-subtitle">Run Ansible playbooks against cluster nodes with encrypted secret injection</div>
+</div>
+
+<!-- ── run form ─────────────────────────────────────────────────────── -->
+
+<div class="section">
+  <div class="section-header">
+    <p class="section-label">Run Playbook</p>
+  </div>
+
+  <div class="form-card" style="max-width:720px;">
+
+    <div class="form-warn" style="margin-bottom:16px;">
+      <strong>Security note:</strong> Never paste private keys or secrets directly into the playbook.
+      Store them in <a href="/settings/secrets" style="color:#d29922;">Secrets</a> and reference
+      the injected path <code style="color:#d29922;">/run/unvara/secrets/&lt;name&gt;</code> instead.
+    </div>
+
+    <form id="runbook-form"
+          hx-post="/runbooks/run"
+          hx-target="#runbook-result"
+          hx-swap="innerHTML">
+
+      <div class="form-row">
+        <label class="form-label">Target Node</label>
+        {% if compute_nodes %}
+        <select name="target_node" class="form-select" required>
+          <option value="" disabled selected>— select node —</option>
+          {% for n in compute_nodes %}
+          <option value="{{ n.name }}">{{ n.name }} ({{ n.wg_ip or n.ip }})</option>
+          {% endfor %}
+        </select>
+        {% else %}
+        <p style="color:#f85149; font-size:13px; margin:0;">No compute nodes available.</p>
+        {% endif %}
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">
+          Playbook YAML
+          <span class="form-hint">Must start with <code>---</code> and target host <code>all</code></span>
+        </label>
+        <textarea name="playbook" class="form-input" rows="14"
+                  style="font-family:'Courier New',monospace; font-size:12px; resize:vertical;"
+                  spellcheck="false"
+                  placeholder="---
+- hosts: all
+  become: true
+  tasks:
+    - name: Example task
+      ansible.builtin.command: echo hello"
+                  required></textarea>
+      </div>
+
+      <!-- Variables -->
+      <div class="form-row">
+        <label class="form-label">
+          Variables
+          <span class="form-hint">Passed as <code>--extra-vars</code> to ansible-playbook</span>
+        </label>
+        <div id="vars-container">
+          <div class="var-row" style="display:flex; gap:8px; margin-bottom:6px;">
+            <input type="text" name="var_key_0" class="form-input" placeholder="key" style="flex:1; min-width:0;">
+            <input type="text" name="var_val_0" class="form-input" placeholder="value" style="flex:2; min-width:0;">
+          </div>
+        </div>
+        <button type="button" class="btn-refresh" style="font-size:12px; margin-top:4px;"
+                onclick="addVarRow()">+ Add Variable</button>
+      </div>
+
+      <!-- Secrets -->
+      {% if secrets %}
+      <div class="form-row">
+        <label class="form-label">
+          Inject Secrets
+          <span class="form-hint">Decrypted to <code>/run/unvara/secrets/&lt;name&gt;</code> before playbook runs</span>
+        </label>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:4px;">
+          {% for s in secrets %}
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;
+                        padding:6px 10px; background:#161b22; border-radius:6px;
+                        border:1px solid #30363d; font-size:13px; color:#c9d1d9;">
+            <input type="checkbox" name="secrets_used" value="{{ s.name }}"
+                   style="accent-color:#79c0ff;">
+            <code style="color:#79c0ff;">{{ s.name }}</code>
+            {% if s.description %}
+            <span style="color:#6e7681; font-size:11px;">{{ s.description }}</span>
+            {% endif %}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn-primary"
+                {% if not compute_nodes %}disabled{% endif %}>
+          &#9654; Run Playbook
+        </button>
+      </div>
+
+    </form>
+
+    <div id="runbook-result" style="margin-top:12px;"></div>
+  </div>
+</div>
+
+<!-- ── recent jobs ──────────────────────────────────────────────────── -->
+
+<div class="section" style="margin-top:24px;">
+  <p class="section-label">Recent Jobs</p>
+
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Node</th>
+          <th>Status</th>
+          <th>Started By</th>
+          <th>Created</th>
+          <th>Duration</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for j in jobs %}
+        <tr>
+          <td style="color:#8b949e; font-size:12px;">{{ j.id }}</td>
+          <td style="color:#c9d1d9; font-family:'Courier New',monospace; font-size:13px;">{{ j.target_node }}</td>
+          <td>
+            {% if j.status == 'success' %}
+            <span style="color:#3fb950; font-size:12px; font-weight:600;">&#10003; success</span>
+            {% elif j.status == 'failed' %}
+            <span style="color:#f85149; font-size:12px; font-weight:600;">&#10007; failed</span>
+            {% elif j.status == 'running' %}
+            <span style="color:#d29922; font-size:12px;">&#x27F3; running</span>
+            {% else %}
+            <span style="color:#8b949e; font-size:12px;">pending</span>
+            {% endif %}
+          </td>
+          <td style="color:#8b949e; font-size:12px;">{{ j.created_by }}</td>
+          <td style="color:#8b949e; font-size:12px;">{{ j.created_at_fmt }}</td>
+          <td style="color:#8b949e; font-size:12px;">
+            {% if j.started_at and j.finished_at %}
+              {% set dur = (j.finished_at - j.started_at).total_seconds() | int %}
+              {{ dur }}s
+            {% elif j.started_at %}
+              running
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>
+            <a href="/runbooks/{{ j.id }}"
+               style="color:#58a6ff; font-size:12px; text-decoration:none;">View</a>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not jobs %}
+        <tr>
+          <td colspan="7" style="color:#8b949e; font-size:13px; text-align:center; padding:24px;">
+            No runbook jobs yet.
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+var _varCount = 1;
+function addVarRow() {
+  var c = document.getElementById('vars-container');
+  var row = document.createElement('div');
+  row.className = 'var-row';
+  row.style.cssText = 'display:flex; gap:8px; margin-bottom:6px;';
+  row.innerHTML =
+    '<input type="text" name="var_key_' + _varCount + '" class="form-input" placeholder="key" style="flex:1; min-width:0;">' +
+    '<input type="text" name="var_val_' + _varCount + '" class="form-input" placeholder="value" style="flex:2; min-width:0;">' +
+    '<button type="button" onclick="this.parentNode.remove()" style="background:none;border:none;color:#f85149;cursor:pointer;font-size:16px;padding:0 4px;">✕</button>';
+  c.appendChild(row);
+  _varCount++;
+}
+</script>
+
+{% endblock %}

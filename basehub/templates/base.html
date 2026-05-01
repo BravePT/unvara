@@ -24,6 +24,7 @@
         <li><a href="/containers" class="nav-link {% if active == 'containers' %}active{% endif %}">Containers</a></li>
         {% if request.state.session_user.r == 'admin' %}
         <li><a href="/audit" class="nav-link {% if active == 'audit' %}active{% endif %}">Audit Log</a></li>
+        <li><a href="/runbooks" class="nav-link {% if active == 'runbooks' %}active{% endif %}">Runbooks</a></li>
         {% endif %}
       </ul>
       <div class="nav-section-label">Settings</div>
