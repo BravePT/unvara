@@ -1,5 +1,6 @@
 """Account settings — change own password."""
 
+import asyncio
 import logging
 
 import bcrypt
@@ -8,6 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from core import database
 from hmac_mw import _request_ip
+from inter_node import _log_audit, _push_audit_to_peers
 from templating import templates
 
 
@@ -48,9 +50,10 @@ async def settings_account_post(
 
     new_hash = bcrypt.hashpw(new_password.encode(), bcrypt.gensalt()).decode()
     database.update_password(username, new_hash)
-    database.log_audit(
+    entry = _log_audit(
         actor=username, actor_ip=_request_ip(request),
         action="password_changed", target=username,
     )
     logger.info(f"settings_account: {username!r} changed password")
+    asyncio.create_task(_push_audit_to_peers(entry))
     return HTMLResponse('<p class="msg-ok">Password updated successfully.</p>')

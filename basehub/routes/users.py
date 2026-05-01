@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from cluster_state import _push_cluster_state_to_peers
 from core import database
 from hmac_mw import _request_ip
+from inter_node import _log_audit, _push_audit_to_peers
 from templating import templates
 
 
@@ -73,12 +74,13 @@ async def settings_users_add(
         return HTMLResponse('<p class="msg-err">Failed to create user.</p>')
 
     actor = request.state.session_user.get("u", "unknown")
-    database.log_audit(
+    entry = _log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="user_created", target=username,
         details={"role": role},
     )
     logger.info(f"settings_users_add: {actor!r} created {username!r} role={role!r}")
+    asyncio.create_task(_push_audit_to_peers(entry))
     asyncio.create_task(_push_cluster_state_to_peers())
 
     response = HTMLResponse(content="", status_code=200)
@@ -105,12 +107,13 @@ async def settings_users_delete(request: Request, username: str) -> HTMLResponse
         )
 
     database.delete_user(username)
-    database.log_audit(
+    entry = _log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="user_deleted", target=username,
         details={"role": user["role"]},
     )
     logger.info(f"settings_users_delete: {actor!r} deleted {username!r}")
+    asyncio.create_task(_push_audit_to_peers(entry))
     asyncio.create_task(_push_cluster_state_to_peers())
 
     response = HTMLResponse(content="", status_code=200)
