@@ -8,6 +8,8 @@ from fastapi import FastAPI
 
 from routes import (
     account,
+    api_keys,
+    api_v1,
     audit,
     auth,
     cluster_api,
@@ -34,6 +36,8 @@ def register(app: FastAPI) -> None:
     app.include_router(audit.router)
     app.include_router(account.router)
     app.include_router(sessions.router)
+    app.include_router(api_keys.router)
+    app.include_router(api_v1.router)
     app.include_router(users.router)
     app.include_router(ssh_keys.router)
     app.include_router(wg_api.router)

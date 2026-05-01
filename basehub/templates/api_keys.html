@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">API Keys</div>
+  <div class="page-subtitle">Machine access to the Unvara API</div>
+</div>
+
+<div class="section">
+  <div class="section-header">
+    <p class="section-label">Keys</p>
+    <button id="btn-add-key" class="btn-refresh"
+            onclick="document.getElementById('add-key-form').style.display='block'; this.style.display='none';">
+      ＋ Generate Key
+    </button>
+  </div>
+
+  <!-- generate key inline form -->
+  <div id="add-key-form" style="display:none; margin-bottom:16px;">
+    <div class="form-card">
+      <form hx-post="/settings/api-keys/generate"
+            hx-target="#add-key-result"
+            hx-swap="innerHTML">
+
+        <div class="form-row">
+          <label class="form-label" for="key-name">
+            Key name
+            <span class="form-hint">e.g. ci-pipeline, monitoring-agent</span>
+          </label>
+          <input class="form-input" id="key-name" name="name" type="text"
+                 placeholder="my-automation" maxlength="64" autocomplete="off" required>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn-primary" type="submit">Generate</button>
+          <button class="btn-cancel" type="button"
+                  onclick="document.getElementById('add-key-form').style.display='none'; document.getElementById('btn-add-key').style.display='';">
+            ✕ Cancel
+          </button>
+        </div>
+
+      </form>
+      <div id="add-key-result" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- key table -->
+  <div class="cluster-table-wrap">
+    <table class="cluster-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Created By</th>
+          <th>Created</th>
+          <th>Last Used</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for k in keys %}
+        <tr>
+          <td style="color:#c9d1d9; font-family:'Courier New',monospace; font-size:13px;">{{ k.name }}</td>
+          <td style="color:#8b949e; font-size:12px;">{{ k.created_by }}</td>
+          <td style="color:#8b949e; font-size:12px;">{{ k.created_at_fmt }}</td>
+          <td style="color:#8b949e; font-size:12px;">{{ k.last_used_at_fmt }}</td>
+          <td>
+            {% if k.is_active %}
+            <span style="color:#3fb950; font-size:12px;">active</span>
+            {% else %}
+            <span style="color:#6e7681; font-size:12px;">revoked</span>
+            {% endif %}
+          </td>
+          <td>
+            <span id="key-err-{{ k.id }}" style="font-size:12px;"></span>
+            {% if k.is_active %}
+            <button class="btn-cancel"
+                    style="color:#f85149; font-size:12px;"
+                    hx-post="/settings/api-keys/{{ k.id }}/revoke"
+                    hx-target="#key-err-{{ k.id }}"
+                    hx-swap="innerHTML"
+                    hx-confirm="Revoke API key '{{ k.name }}'? Any automation using it will stop working.">
+              Revoke
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not keys %}
+        <tr>
+          <td colspan="6" style="color:#8b949e; font-size:13px; text-align:center; padding:24px;">
+            No API keys yet.
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- usage hint -->
+  <div style="margin-top:20px; padding:14px 16px; background:#161b22; border-radius:6px; border:1px solid #30363d;">
+    <p style="color:#8b949e; font-size:12px; margin:0 0 8px; font-weight:600;">Usage</p>
+    <code style="color:#c9d1d9; font-size:12px; display:block; margin-bottom:6px;">curl -H "Authorization: Bearer &lt;key&gt;" http://&lt;host&gt;:7700/api/v1/nodes</code>
+    <p style="color:#6e7681; font-size:11px; margin:0;">Available endpoints: <code style="color:#8b949e;">GET /api/v1/nodes</code> &nbsp;·&nbsp; <code style="color:#8b949e;">GET /api/v1/nodes/{name}</code></p>
+  </div>
+
+</div>
+
+{% endblock %}

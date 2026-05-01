@@ -227,6 +227,17 @@ def init_db() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_sessions_username_active "
                 "ON sessions (username) WHERE is_active = true"
             )
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS api_keys (
+                    id           SERIAL PRIMARY KEY,
+                    key_hash     VARCHAR(64) NOT NULL UNIQUE,
+                    name         VARCHAR(64) NOT NULL,
+                    created_by   VARCHAR(64) NOT NULL,
+                    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    last_used_at TIMESTAMPTZ,
+                    is_active    BOOLEAN NOT NULL DEFAULT true
+                )
+            """)
         conn.commit()
     cleanup_expired_sessions(86400 * 7)
     logger.info("Database tables initialised")
@@ -800,6 +811,69 @@ def cleanup_expired_sessions(max_age_seconds: int) -> int:
     except Exception as exc:
         logger.warning(f"cleanup_expired_sessions: {exc}")
         return 0
+
+
+# ── api keys ──────────────────────────────────────────────────────────────────
+
+def create_api_key(name: str, key_hash: str, created_by: str) -> dict:
+    """Insert a new API key record. Returns the inserted row."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                INSERT INTO api_keys (name, key_hash, created_by)
+                VALUES (%s, %s, %s)
+                RETURNING id, name, key_hash, created_by, created_at, last_used_at, is_active
+            """, (name[:64], key_hash, created_by[:64]))
+            row = dict(cur.fetchone())
+        conn.commit()
+    return row
+
+
+def get_api_key_by_hash(key_hash: str) -> dict | None:
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, name, key_hash, created_by, created_at, last_used_at, is_active "
+                "FROM api_keys WHERE key_hash = %s",
+                (key_hash,),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+
+def list_api_keys() -> list[dict]:
+    """Return all API keys ordered by creation date."""
+    with _connect() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, name, created_by, created_at, last_used_at, is_active "
+                "FROM api_keys ORDER BY created_at DESC"
+            )
+            return [dict(r) for r in cur.fetchall()]
+
+
+def deactivate_api_key(key_id: int) -> bool:
+    """Revoke an API key. Returns True if a row was updated."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE api_keys SET is_active = false WHERE id = %s",
+                (key_id,),
+            )
+            updated = cur.rowcount > 0
+        conn.commit()
+    return updated
+
+
+def touch_api_key(key_id: int) -> None:
+    """Update last_used_at for an API key."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE api_keys SET last_used_at = now() WHERE id = %s",
+                (key_id,),
+            )
+        conn.commit()
 
 
 # ── jobs ───────────────────────────────────────────────────────────────────────

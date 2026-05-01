@@ -1,9 +1,10 @@
 """Session cookies + AuthMiddleware (session-gated paths)."""
 
+import hashlib
 import secrets
 
 from fastapi import Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -66,6 +67,29 @@ def _set_session_cookie(response, username: str, role: str,
     )
 
 
+def _get_api_key_session(request: Request) -> dict | None:
+    """Validate an API key from the Authorization: Bearer header.
+
+    Returns a session_user-compatible dict or None on failure.
+    """
+    auth = request.headers.get("authorization", "")
+    if not auth.startswith("Bearer "):
+        return None
+    raw_key = auth[7:]
+    key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+    try:
+        record = database.get_api_key_by_hash(key_hash)
+    except Exception:
+        return None
+    if record is None or not record.get("is_active"):
+        return None
+    try:
+        database.touch_api_key(record["id"])
+    except Exception:
+        pass
+    return {"u": f"api:{record['name']}", "r": "viewer", "api_key_id": record["id"]}
+
+
 class AuthMiddleware(BaseHTTPMiddleware):
     _OPEN_PATHS = frozenset({"/login", "/health", "/node", "/ping"})
 
@@ -81,6 +105,19 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 or path.startswith("/api/containers")
                 or path.startswith("/api/node/")):
             return await call_next(request)
+
+        # Public API: Bearer token auth — returns JSON 401, never redirects
+        if path.startswith("/api/v1/"):
+            session = _get_api_key_session(request)
+            if session is None:
+                return JSONResponse(
+                    {"error": "valid API key required — Authorization: Bearer <key>"},
+                    status_code=401,
+                )
+            request.state.session_user = session
+            return await call_next(request)
+
+        # Browser routes: session cookie auth
         session = _get_session(request)
         if session is None:
             return RedirectResponse(url="/login", status_code=302)
