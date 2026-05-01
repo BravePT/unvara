@@ -3,9 +3,14 @@
 import hmac
 import hashlib
 import json
+import logging
 import secrets as _secrets
 import time
 from pathlib import Path
+
+from core import crypto
+
+logger = logging.getLogger(__name__)
 
 SIGNATURE_HEADER  = "X-Unvara-Signature"
 TIMESTAMP_HEADER  = "X-Unvara-Timestamp"
@@ -56,30 +61,67 @@ def verify_signature(
 
 
 def load_my_secret() -> str | None:
-    """Read this node's own HMAC secret from disk."""
+    """Read and decrypt this node's HMAC secret.
+
+    Pre-0.7.3 plaintext files are migrated to encrypted format on first read.
+    """
     if not MY_SECRET_PATH.exists():
         return None
-    return MY_SECRET_PATH.read_text().strip()
+    raw = MY_SECRET_PATH.read_text().strip()
+    if not raw:
+        return None
+    if raw.startswith("enc:"):
+        try:
+            return crypto.decrypt(raw)
+        except Exception as exc:
+            logger.warning("load_my_secret: decrypt failed: %s", exc)
+            return None
+    # Plaintext (pre-0.7.3) — encrypt in place and return
+    try:
+        MY_SECRET_PATH.write_text(crypto.encrypt(raw))
+        logger.info("load_my_secret: migrated plaintext secret to encrypted format")
+    except Exception as exc:
+        logger.warning("load_my_secret: migration encrypt failed: %s", exc)
+    return raw
 
 
 def save_my_secret(secret: str) -> None:
-    """Write this node's HMAC secret to disk (chmod 600)."""
+    """Encrypt and write this node's HMAC secret to disk."""
     MY_SECRET_PATH.parent.mkdir(parents=True, exist_ok=True)
-    MY_SECRET_PATH.write_text(secret)
+    MY_SECRET_PATH.write_text(crypto.encrypt(secret))
     MY_SECRET_PATH.chmod(0o600)
 
 
 def load_peer_secrets() -> dict[str, str]:
-    """Read the peer secrets map from disk."""
+    """Read and decrypt the peer secrets map.
+
+    Pre-0.7.3 plaintext JSON files are migrated to encrypted format on first read.
+    """
     if not PEER_SECRETS_PATH.exists():
         return {}
-    return json.loads(PEER_SECRETS_PATH.read_text())
+    raw = PEER_SECRETS_PATH.read_text()
+    stripped = raw.strip()
+    if stripped.startswith("enc:"):
+        try:
+            return json.loads(crypto.decrypt(stripped))
+        except Exception as exc:
+            logger.warning("load_peer_secrets: decrypt failed: %s", exc)
+            return {}
+    # Plaintext JSON (pre-0.7.3) — encrypt in place and return
+    try:
+        data = json.loads(stripped)
+        PEER_SECRETS_PATH.write_text(crypto.encrypt(stripped))
+        logger.info("load_peer_secrets: migrated plaintext peer secrets to encrypted format")
+    except Exception as exc:
+        logger.warning("load_peer_secrets: migration failed: %s", exc)
+        data = {}
+    return data
 
 
 def save_peer_secrets(secrets_map: dict[str, str]) -> None:
-    """Write the peer secrets map to disk (chmod 600)."""
+    """Encrypt and write the peer secrets map to disk."""
     PEER_SECRETS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    PEER_SECRETS_PATH.write_text(json.dumps(secrets_map, indent=2))
+    PEER_SECRETS_PATH.write_text(crypto.encrypt(json.dumps(secrets_map, indent=2)))
     PEER_SECRETS_PATH.chmod(0o600)
 
 

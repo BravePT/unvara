@@ -1,5 +1,6 @@
 """API key management UI under /settings/api-keys."""
 
+import asyncio
 import hashlib
 import logging
 import secrets
@@ -9,6 +10,7 @@ from fastapi.responses import HTMLResponse
 
 from core import database
 from hmac_mw import _request_ip
+from inter_node import _log_audit, _push_audit_to_peers
 from templating import templates
 
 
@@ -65,10 +67,8 @@ async def settings_api_keys_generate(
         logger.error(f"settings_api_keys_generate: DB error: {exc}")
         return HTMLResponse('<p class="msg-err">Failed to create API key.</p>')
 
-    database.log_audit(
-        actor=actor, actor_ip=_request_ip(request),
-        action="api_key_created", target=name,
-    )
+    entry = _log_audit(actor=actor, actor_ip=_request_ip(request), action="api_key_created", target=name)
+    asyncio.create_task(_push_audit_to_peers(entry))
     logger.info(f"settings_api_keys_generate: {actor!r} created key {name!r}")
 
     return HTMLResponse(f"""
@@ -96,10 +96,8 @@ async def settings_api_keys_revoke(request: Request, key_id: int) -> HTMLRespons
         return HTMLResponse('<p class="msg-err">Key not found.</p>', status_code=404)
 
     actor = request.state.session_user.get("u", "unknown")
-    database.log_audit(
-        actor=actor, actor_ip=_request_ip(request),
-        action="api_key_revoked", target=str(key_id),
-    )
+    entry = _log_audit(actor=actor, actor_ip=_request_ip(request), action="api_key_revoked", target=str(key_id))
+    asyncio.create_task(_push_audit_to_peers(entry))
     logger.info(f"settings_api_keys_revoke: {actor!r} revoked key id={key_id}")
 
     response = HTMLResponse(content="", status_code=200)

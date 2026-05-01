@@ -10,6 +10,8 @@ from pathlib import Path
 import psycopg2
 import psycopg2.extras
 
+from core import crypto
+
 logger = logging.getLogger(__name__)
 
 DB_CONF_PATH = Path("/opt/unvara/data/db.conf")
@@ -1265,7 +1267,7 @@ def upsert_ssh_keys_from_sync(keys: list[dict]) -> None:
 # ── node secrets (HMAC) ────────────────────────────────────────────────────────
 
 def get_node_secret(node_name: str) -> str | None:
-    """Return the HMAC secret for a node, or None if not found."""
+    """Return the (decrypted) HMAC secret for a node, or None if not found."""
     with _connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1273,11 +1275,13 @@ def get_node_secret(node_name: str) -> str | None:
                 (node_name,),
             )
             row = cur.fetchone()
-            return row[0] if row else None
+            if row is None:
+                return None
+            return crypto.maybe_decrypt(row[0])
 
 
 def set_node_secret(node_name: str, secret: str) -> None:
-    """Upsert a node's HMAC secret. Updates updated_at on conflict."""
+    """Encrypt and upsert a node's HMAC secret."""
     with _connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1288,17 +1292,17 @@ def set_node_secret(node_name: str, secret: str) -> None:
                   SET secret     = EXCLUDED.secret,
                       updated_at = now()
                 """,
-                (node_name, secret),
+                (node_name, crypto.encrypt(secret)),
             )
         conn.commit()
 
 
 def list_node_secrets() -> dict[str, str]:
-    """Return {node_name: secret} for all nodes with a registered secret."""
+    """Return {node_name: plaintext_secret} for all nodes."""
     with _connect() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT node_name, secret FROM node_secrets")
-            return {row[0]: row[1] for row in cur.fetchall()}
+            return {row[0]: crypto.maybe_decrypt(row[1]) for row in cur.fetchall()}
 
 
 # ── metrics history ────────────────────────────────────────────────────────────
