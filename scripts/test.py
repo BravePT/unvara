@@ -33,7 +33,7 @@ import urllib.request
 from http.cookiejar import CookieJar
 from pathlib import Path
 
-CONFIG_PATH = Path("/opt/unvara/data/config.json")
+CONFIG_PATH = Path("/opt/unvara/config.json")
 BASE_URL = "http://localhost:7700"
 HTTP_TIMEOUT = 10
 JOURNAL_LOOKBACK_MIN = 5
