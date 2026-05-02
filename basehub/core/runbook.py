@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 ANSIBLE_PLAYBOOK = "/opt/unvara/venv/bin/ansible-playbook"
 ANSIBLE_CWD      = Path("/opt/unvara/ansible")
-SSH_KEY          = Path("/root/.ssh/id_unvara")
+SSH_KEY          = Path("/opt/unvara/data/id_unvara")
 SECRETS_DIR      = "/run/unvara/secrets"
 JOB_TIMEOUT      = 1800  # seconds
 _REDACT_MIN_LEN  = 8     # don't redact values shorter than this (avoids false positives)

@@ -1595,3 +1595,10 @@ def set_runbook_job_output(job_id: int, output: str) -> None:
                 (output, job_id),
             )
         conn.commit()
+
+
+def delete_runbook_job(job_id: int) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM runbook_jobs WHERE id = %s", (job_id,))
+        conn.commit()

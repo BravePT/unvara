@@ -28,7 +28,8 @@ async def runbooks_list(request: Request) -> HTMLResponse:
             ts = j.get(field)
             j[f"{field}_fmt"] = ts.strftime("%Y-%m-%d %H:%M UTC") if ts else "—"
 
-    compute_nodes = [n for n in database.get_nodes() if n.get("role") == "compute"]
+    compute_nodes = [n for n in database.get_nodes()
+                     if n.get("role") == "compute" and not n.get("is_leader")]
     secrets = database.list_workload_secrets()
 
     return templates.TemplateResponse(
@@ -120,6 +121,33 @@ async def runbook_job_detail(request: Request, job_id: int) -> HTMLResponse:
         name="runbook_job.html",
         context={"active": "runbooks", "job": job},
     )
+
+
+@router.post("/runbooks/{job_id}/delete", response_class=HTMLResponse)
+async def runbook_job_delete(request: Request, job_id: int) -> HTMLResponse:
+    if request.state.session_user.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+
+    job = database.get_runbook_job(job_id)
+    if job is None:
+        return HTMLResponse('<p class="msg-err">Job not found.</p>', status_code=404)
+    if job["status"] in ("pending", "running"):
+        return HTMLResponse('<p class="msg-err">Cannot delete a job that is still running.</p>')
+
+    database.delete_runbook_job(job_id)
+
+    actor = request.state.session_user.get("u", "unknown")
+    entry = _log_audit(
+        actor=actor, actor_ip=_request_ip(request),
+        action="runbook_deleted",
+        target=job["target_node"],
+        details={"job_id": job_id},
+    )
+    asyncio.create_task(_push_audit_to_peers(entry))
+
+    response = HTMLResponse(content="", status_code=200)
+    response.headers["HX-Redirect"] = "/runbooks"
+    return response
 
 
 @router.get("/runbooks/{job_id}/tail", response_class=HTMLResponse)

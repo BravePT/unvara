@@ -159,9 +159,19 @@
               —
             {% endif %}
           </td>
-          <td>
+          <td style="display:flex; gap:10px; align-items:center;">
             <a href="/runbooks/{{ j.id }}"
                style="color:#58a6ff; font-size:12px; text-decoration:none;">View</a>
+            {% if j.status not in ('pending', 'running') %}
+            <form hx-post="/runbooks/{{ j.id }}/delete"
+                  hx-target="#jobs-table"
+                  hx-swap="outerHTML"
+                  onsubmit="return confirm('Delete job #{{ j.id }}?')">
+              <button type="submit"
+                      style="background:none; border:none; color:#f85149;
+                             font-size:12px; cursor:pointer; padding:0;">Delete</button>
+            </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}

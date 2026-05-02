@@ -6,7 +6,22 @@
     <a href="/runbooks" style="color:#58a6ff; font-size:13px; text-decoration:none;">&#8592; Runbooks</a>
     <div class="page-title">Job #{{ job.id }}</div>
   </div>
-  <div class="page-subtitle">{{ job.target_node }} — started by {{ job.created_by }}</div>
+  <div style="display:flex; align-items:center; gap:16px;">
+    <div class="page-subtitle">{{ job.target_node }} — started by {{ job.created_by }}</div>
+    {% if job.status not in ('pending', 'running') %}
+    <form hx-post="/runbooks/{{ job.id }}/delete"
+          hx-target="#delete-msg"
+          hx-swap="innerHTML"
+          onsubmit="return confirm('Delete job #{{ job.id }}? This cannot be undone.')">
+      <button type="submit"
+              style="background:none; border:1px solid #f85149; border-radius:6px;
+                     color:#f85149; font-size:12px; padding:4px 10px; cursor:pointer;">
+        Delete
+      </button>
+    </form>
+    <span id="delete-msg"></span>
+    {% endif %}
+  </div>
 </div>
 
 <!-- ── metadata ─────────────────────────────────────────────────────── -->

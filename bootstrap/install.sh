@@ -321,6 +321,23 @@ EOF
     ok "Session secret generated"
 }
 
+# ── ansible SSH key ────────────────────────────────────────────────────────────
+
+generate_ansible_key() {
+    local key_path="${BASEHUB_INSTALL_DIR}/data/id_unvara"
+    if [[ -f "${key_path}" ]]; then
+        ok "Ansible SSH key already exists"
+        return
+    fi
+    step "Generating Ansible SSH key at ${key_path}..."
+    mkdir -p "${BASEHUB_INSTALL_DIR}/data"
+    ssh-keygen -t ed25519 -N "" -C "unvara-ansible" -f "${key_path}" >/dev/null
+    chmod 600 "${key_path}"
+    chmod 644 "${key_path}.pub"
+    chown "${BASEHUB_USER}:${BASEHUB_USER}" "${key_path}" "${key_path}.pub"
+    ok "Ansible SSH key generated"
+}
+
 # ── copy files ─────────────────────────────────────────────────────────────────
 
 copy_files() {
@@ -585,6 +602,7 @@ main() {
 
     section "Keys"
     generate_session_secret
+    generate_ansible_key
 
     section "Files"
     copy_files
