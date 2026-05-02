@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time as _time
 
 import bcrypt
 from fastapi import APIRouter, Form, Request
@@ -23,6 +24,21 @@ from templating import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+_LOGIN_ATTEMPTS: dict[str, list[float]] = {}
+_RATE_LIMIT_WINDOW = 300   # 5 minutes
+_RATE_LIMIT_MAX    = 10    # attempts per window
+
+
+def _check_rate_limit(ip: str) -> bool:
+    """Return True if this IP has exceeded the login rate limit."""
+    now = _time.monotonic()
+    recent = [t for t in _LOGIN_ATTEMPTS.get(ip, []) if now - t < _RATE_LIMIT_WINDOW]
+    _LOGIN_ATTEMPTS[ip] = recent
+    if len(recent) >= _RATE_LIMIT_MAX:
+        return True
+    recent.append(now)
+    return False
 
 
 def _standby_login_response(request: Request) -> HTMLResponse | None:
@@ -83,6 +99,18 @@ async def login_post(
     standby = _standby_login_response(request)
     if standby is not None:
         return standby
+
+    if _check_rate_limit(_request_ip(request)):
+        try:
+            no_users = database.count_users() == 0
+        except Exception:
+            no_users = False
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"first_run": no_users, "error": "Too many login attempts. Try again later."},
+            status_code=429,
+        )
 
     def _render_login(error: str, first_run: bool, status_code: int = 400) -> HTMLResponse:
         return templates.TemplateResponse(

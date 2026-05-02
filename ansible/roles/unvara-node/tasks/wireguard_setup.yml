@@ -80,7 +80,6 @@
     method: POST
     headers:
       Content-Type: "application/json"
-      X-Unvara-Token: "{{ basehub1_token }}"
     body_format: json
     body:
       node_name: "{{ node_name }}"

@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from core import database, hmac_auth
 from config import HOST, PORT, WG_PUB_KEY, _load_config
 from cluster_state import _cluster_sync_loop
+from csrf import CSRFMiddleware
 from hmac_mw import HMACMiddleware
 from inter_node import _audit_sync_flush_loop, _write_authorized_keys
 from session import AuthMiddleware
@@ -40,11 +41,12 @@ _static_path = Path(__file__).parent / "static"
 app = FastAPI(title="Unvara BaseHub", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=_static_path), name="static")
 
+app.add_middleware(CSRFMiddleware)
+# Middleware is applied innermost-first: CSRFMiddleware is innermost (closest to
+# handler), AuthMiddleware is middle, HMACMiddleware is outermost.
+# Request flow: client → HMACMiddleware → AuthMiddleware → CSRFMiddleware → handler
+# CSRF runs after Auth so request.state.session_user is already populated.
 app.add_middleware(AuthMiddleware)
-# Registered AFTER AuthMiddleware so HMAC runs first in the request flow:
-#   client → HMACMiddleware → AuthMiddleware → handler
-# Signed paths are listed in AuthMiddleware open-path set, so they skip session
-# checks and are gated only by HMAC.
 app.add_middleware(HMACMiddleware)
 
 routes.register(app)

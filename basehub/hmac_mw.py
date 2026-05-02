@@ -71,8 +71,9 @@ def _record_hmac_violation(
 class HMACMiddleware(BaseHTTPMiddleware):
     """Verify HMAC signatures on inter-node endpoints.
 
-    Warn-only by default. When config.json sets ``hmac_enforce: true`` the
-    middleware rejects unsigned or invalid requests with HTTP 401.
+    Fail-closed by default: unsigned requests are rejected with HTTP 401 unless
+    config.json explicitly sets ``hmac_enforce: false`` (for migration windows).
+    All nodes running 0.4.5+ have hmac_enforce: true set by update.sh.
     """
 
     async def dispatch(self, request: Request, call_next):
@@ -91,7 +92,7 @@ class HMACMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         cfg = _load_config()
-        enforce = bool(cfg.get("hmac_enforce", False))
+        enforce = bool(cfg.get("hmac_enforce", True))
 
         sender = request.headers.get(hmac_auth.NODE_HEADER)
         ts_raw = request.headers.get(hmac_auth.TIMESTAMP_HEADER)

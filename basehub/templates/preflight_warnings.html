@@ -28,11 +28,8 @@
   <form hx-post="/nodes/add"
         hx-target="#onboarding-result"
         hx-swap="innerHTML">
-    <input type="hidden" name="ip"               value="{{ ip }}">
-    <input type="hidden" name="password"         value="{{ password }}">
-    <input type="hidden" name="node_name"        value="{{ node_name }}">
-    <input type="hidden" name="role"             value="{{ role }}">
-    <input type="hidden" name="confirm_warnings" value="yes">
+    <input type="hidden" name="pending_token"     value="{{ pending_token }}">
+    <input type="hidden" name="confirm_warnings"  value="yes">
 
     <div class="form-actions">
       <button class="btn-primary" type="submit">Proceed anyway</button>

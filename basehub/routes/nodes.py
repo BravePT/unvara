@@ -3,7 +3,9 @@
 import asyncio
 import logging
 import re
+import secrets
 import subprocess
+import time as _time
 from html import escape
 from pathlib import Path
 
@@ -41,6 +43,34 @@ router = APIRouter()
 
 _NODE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9\-]{0,10}[a-z0-9]$")
 _JOB_ID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+# Short-lived server-side store for pending onboarding state.
+# Keeps the root password off the client (preflight warning re-submit flow).
+_PENDING_ONBOARDS: dict[str, tuple[str, str, str, str, float]] = {}
+_PENDING_TTL = 600  # 10 minutes
+
+
+def _store_pending(ip: str, password: str, node_name: str, role: str) -> str:
+    now = _time.monotonic()
+    # Lazy cleanup of expired entries
+    expired = [k for k, v in list(_PENDING_ONBOARDS.items()) if now > v[4]]
+    for k in expired:
+        _PENDING_ONBOARDS.pop(k, None)
+    token = secrets.token_urlsafe(32)
+    _PENDING_ONBOARDS[token] = (ip, password, node_name, role, now + _PENDING_TTL)
+    return token
+
+
+def _pop_pending(token: str) -> tuple[str, str, str, str] | None:
+    if not token:
+        return None
+    entry = _PENDING_ONBOARDS.pop(token, None)
+    if entry is None:
+        return None
+    ip, password, node_name, role, expires = entry
+    if _time.monotonic() > expires:
+        return None
+    return ip, password, node_name, role
 
 
 @router.get("/nodes/check-name")
@@ -336,6 +366,8 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
 
 @router.delete("/nodes/{node_name}", response_class=HTMLResponse)
 async def node_delete(request: Request, node_name: str) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
     if not _NODE_NAME_PATTERN.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
 
@@ -499,12 +531,28 @@ def _normalize_job(raw) -> dict | None:
 @router.post("/nodes/add", response_class=HTMLResponse)
 async def nodes_add(
     request: Request,
-    ip: str = Form(...),
-    password: str = Form(...),
-    node_name: str = Form(...),
-    role: str = Form(...),
+    ip: str = Form(""),
+    password: str = Form(""),
+    node_name: str = Form(""),
+    role: str = Form(""),
     confirm_warnings: str = Form(""),
+    pending_token: str = Form(""),
 ) -> HTMLResponse:
+    session = getattr(request.state, "session_user", {})
+    if session.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+
+    if confirm_warnings == "yes":
+        # Re-submission after reviewing preflight warnings — retrieve from server-side store
+        pending = _pop_pending(pending_token)
+        if pending is None:
+            return HTMLResponse('<p class="msg-err">Session expired. Please try again.</p>')
+        ip, password, node_name, role = pending
+    else:
+        # Initial submission — validate all required fields
+        if not ip or not password or not node_name or not role:
+            return HTMLResponse('<p class="msg-err">All fields are required.</p>')
+
     if not _has_ssh_key():
         return HTMLResponse('<p class="msg-err">No SSH key configured. Complete setup first.</p>')
     if not _NODE_NAME_PATTERN.match(node_name):
@@ -521,7 +569,7 @@ async def nodes_add(
     except Exception:
         pass
 
-    actor = getattr(request.state, "session_user", {}).get("u", "unknown")
+    actor = session.get("u", "unknown")
 
     # ── preflight ─────────────────────────────────────────────────────────
     # Skipped when the user explicitly confirms warnings from the previous round.
@@ -560,15 +608,15 @@ async def nodes_add(
             )
 
         if result.has_warnings:
+            # Store credentials server-side; send only an opaque token to the client
+            token = _store_pending(ip, password, node_name, role)
             return templates.TemplateResponse(
                 request=request,
                 name="preflight_warnings.html",
                 context={
                     "checks": result.checks,
                     "ip": ip,
-                    "password": password,
-                    "node_name": node_name,
-                    "role": role,
+                    "pending_token": token,
                 },
             )
 

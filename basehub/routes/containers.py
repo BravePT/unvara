@@ -21,6 +21,51 @@ router = APIRouter()
 
 _NODE_NAME_RE = re.compile(r"^[a-z][a-z0-9\-]{0,10}[a-z0-9]$")
 
+# Docker input validation
+_DOCKER_IMAGE_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9\-_./:@]*$")
+_CONTAINER_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_\-.]*$")
+_PORT_MAPPING_RE = re.compile(r"^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:)?\d{1,5}:\d{1,5}(/(tcp|udp))?$")
+_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_VALID_RESTART = frozenset({"no", "always", "unless-stopped", "on-failure"})
+_BLOCKED_VOLUME_PREFIXES = (
+    "/etc",
+    "/root",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/opt/unvara",
+    "/run/unvara",
+)
+
+
+def _validate_deploy_inputs(
+    image: str,
+    name: str | None,
+    ports: list[str],
+    env_vars: list[str],
+    volumes: list[str],
+    restart_policy: str,
+) -> str | None:
+    """Return an error message, or None if all inputs are valid."""
+    if not image or not _DOCKER_IMAGE_RE.match(image) or len(image) > 256:
+        return f"Invalid image name: {image!r}"
+    if name and (not _CONTAINER_NAME_RE.match(name) or len(name) > 128):
+        return f"Invalid container name: {name!r}"
+    for p in ports:
+        if not _PORT_MAPPING_RE.match(p):
+            return f"Invalid port mapping: {p!r} — expected HOST:CONTAINER or HOST:CONTAINER/tcp"
+    for e in env_vars:
+        if not _ENV_KEY_RE.match(e):
+            return f"Invalid env var: {e!r} — expected KEY=VALUE"
+    for v in volumes:
+        host_path = v.split(":")[0] if ":" in v else v
+        for blocked in _BLOCKED_VOLUME_PREFIXES:
+            if host_path.startswith(blocked):
+                return f"Volume mount to {blocked} is not allowed"
+    if restart_policy not in _VALID_RESTART:
+        return f"Invalid restart policy: {restart_policy!r}"
+    return None
+
 
 def _compute_targets() -> list[dict]:
     """Return non-leader compute nodes from DB."""
@@ -140,14 +185,15 @@ async def api_deploy(request: Request) -> JSONResponse:
         return JSONResponse({"error": "invalid JSON"}, status_code=400)
 
     image = (body.get("image") or "").strip()
-    if not image:
-        return JSONResponse({"error": "image required"}, status_code=400)
-
     name = (body.get("name") or "").strip() or None
     ports    = [p for p in (body.get("ports") or []) if str(p).strip()]
     env_vars = [e for e in (body.get("env_vars") or []) if str(e).strip()]
     volumes  = [v for v in (body.get("volumes") or []) if str(v).strip()]
     rp = (body.get("restart_policy") or "no").strip()
+
+    err = _validate_deploy_inputs(image, name, ports, env_vars, volumes, rp)
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
 
     ok, result = docker_ops.deploy(image, name, ports, env_vars, volumes, rp)
     if ok:
@@ -208,6 +254,9 @@ async def containers_deploy(
     placement:      str = Form("auto"),
     target_node:    str = Form(""),
 ) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
+
     image = image.strip()
     if not image:
         return HTMLResponse('<p class="msg-err">Image name is required.</p>')
@@ -227,12 +276,23 @@ async def containers_deploy(
     if node is None:
         return HTMLResponse('<p class="msg-err">No suitable node — all compute nodes exceed resource limits (disk &gt; 85% or RAM &gt; 90%). Free up space before deploying.</p>')
 
+    parsed_ports    = [p for p in ports.splitlines() if p.strip()]
+    parsed_env_vars = [e for e in env_vars.splitlines() if e.strip()]
+    parsed_volumes  = [v for v in volumes.splitlines() if v.strip()]
+    parsed_name     = name.strip() or None
+
+    err = _validate_deploy_inputs(
+        image, parsed_name, parsed_ports, parsed_env_vars, parsed_volumes, restart_policy,
+    )
+    if err:
+        return HTMLResponse(f'<p class="msg-err">{err}</p>')
+
     payload = json.dumps({
         "image":          image,
-        "name":           name.strip() or None,
-        "ports":          [p for p in ports.splitlines() if p.strip()],
-        "env_vars":       [e for e in env_vars.splitlines() if e.strip()],
-        "volumes":        [v for v in volumes.splitlines() if v.strip()],
+        "name":           parsed_name,
+        "ports":          parsed_ports,
+        "env_vars":       parsed_env_vars,
+        "volumes":        parsed_volumes,
         "restart_policy": restart_policy,
     }).encode()
 
@@ -257,6 +317,8 @@ async def containers_deploy(
 async def _lifecycle(
     request: Request, node_name: str, container_name: str, action: str
 ) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
     if not _NODE_NAME_RE.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
 

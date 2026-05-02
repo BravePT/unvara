@@ -8,8 +8,9 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from config import SESSION_CONF, _SESSION_COOKIE, _SESSION_MAX_AGE
+from config import SESSION_CONF, _SESSION_COOKIE, _SESSION_MAX_AGE, _load_config
 from core import database
+from csrf import generate_csrf_token
 
 
 def _load_session_secret() -> str:
@@ -64,6 +65,7 @@ def _set_session_cookie(response, username: str, role: str,
         httponly=True,
         samesite="strict",
         max_age=_SESSION_MAX_AGE,
+        secure=bool(_load_config().get("https_enabled", False)),
     )
 
 
@@ -122,4 +124,5 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if session is None:
             return RedirectResponse(url="/login", status_code=302)
         request.state.session_user = session
+        request.state.csrf_token = generate_csrf_token(session.get("sid", ""))
         return await call_next(request)
