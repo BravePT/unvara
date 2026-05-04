@@ -60,7 +60,32 @@
       </tr>
     </thead>
     <tbody>
+      {% set ns = namespace(fail_count=0, last_ip='', burst_warned=false) %}
       {% for row in rows %}
+
+      {# ── login burst detection ──────────────────────────────────── #}
+      {% if row.action == 'login_failed' and row.actor_ip and row.actor_ip == ns.last_ip %}
+        {% set ns.fail_count = ns.fail_count + 1 %}
+      {% else %}
+        {% if row.action == 'login_failed' and row.actor_ip %}
+          {% set ns.fail_count = 1 %}
+          {% set ns.last_ip = row.actor_ip %}
+        {% else %}
+          {% set ns.fail_count = 0 %}
+          {% set ns.last_ip = '' %}
+        {% endif %}
+        {% set ns.burst_warned = false %}
+      {% endif %}
+      {% if ns.fail_count == 5 and not ns.burst_warned %}
+      <tr>
+        <td colspan="6" style="background:#2d1f00; border-top:1px solid #d29922; border-bottom:1px solid #d29922;
+                                padding:6px 12px; font-size:12px; color:#d29922;">
+          ⚠ Login burst detected — 5+ consecutive failures from {{ ns.last_ip }}
+        </td>
+      </tr>
+      {% set ns.burst_warned = true %}
+      {% endif %}
+
       <tr class="{% if not row.success %}audit-fail{% endif %}">
 
         {# timestamp #}

@@ -31,6 +31,7 @@ async def runbooks_list(request: Request) -> HTMLResponse:
     compute_nodes = [n for n in database.get_nodes()
                      if n.get("role") == "compute" and not n.get("is_leader")]
     secrets = database.list_workload_secrets()
+    preselect_node = request.query_params.get("node", "")
 
     return templates.TemplateResponse(
         request=request,
@@ -40,6 +41,7 @@ async def runbooks_list(request: Request) -> HTMLResponse:
             "jobs": jobs,
             "compute_nodes": compute_nodes,
             "secrets": secrets,
+            "preselect_node": preselect_node,
         },
     )
 

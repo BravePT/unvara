@@ -10,85 +10,94 @@
 <!-- ── deploy form ──────────────────────────────────────────────── -->
 
 <div class="section">
-  <p class="section-label">Deploy Container</p>
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0;">
+    <p class="section-label" style="margin-bottom:0;">Deploy Container</p>
+    {% if compute_nodes %}
+    <button type="button" id="deploy-toggle" class="btn-sm" onclick="toggleDeploy()">＋ Deploy Container</button>
+    {% endif %}
+  </div>
 
   {% if not compute_nodes %}
-  <p style="color:#8b949e; font-size:13px;">No compute nodes available. Onboard a compute node first.</p>
+  <p style="color:#8b949e; font-size:13px; margin-top:12px;">No compute nodes available. Onboard a compute node first.</p>
   {% else %}
-  <form hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
-        style="max-width:560px;">
+  <div id="deploy-panel" style="display:none; margin-top:16px;">
+    <form hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
+          style="max-width:560px;">
 
-    <div class="form-row">
-      <label class="form-label">Image</label>
-      <input type="text" name="image" class="form-input" placeholder="nginx:latest" required>
-    </div>
-
-    <div class="form-row">
-      <label class="form-label">Name <span class="form-hint">(optional — Docker generates if blank)</span></label>
-      <input type="text" name="name" class="form-input" placeholder="my-app">
-    </div>
-
-    <div class="form-row">
-      <label class="form-label">Ports <span class="form-hint">(one per line, e.g. 8080:80)</span></label>
-      <textarea name="ports" class="form-input" rows="2" style="resize:vertical;" placeholder="8080:80"></textarea>
-    </div>
-
-    <div class="form-row">
-      <label class="form-label">Environment <span class="form-hint">(one per line, KEY=VALUE)</span></label>
-      <textarea name="env_vars" class="form-input" rows="2" style="resize:vertical;" placeholder="MY_VAR=value"></textarea>
-    </div>
-
-    <div class="form-row">
-      <label class="form-label">Volumes <span class="form-hint">(one per line, /host:/container)</span></label>
-      <textarea name="volumes" class="form-input" rows="2" style="resize:vertical;"></textarea>
-    </div>
-
-    <div class="form-row" style="display:flex; gap:24px; flex-wrap:wrap;">
-      <div>
-        <label class="form-label">Restart Policy</label>
-        <select name="restart_policy" class="role-select">
-          <option value="no">No</option>
-          <option value="always">Always</option>
-          <option value="on-failure">On failure</option>
-          <option value="unless-stopped">Unless stopped</option>
-        </select>
+      <div class="form-row">
+        <label class="form-label">Image</label>
+        <input type="text" name="image" class="form-input" placeholder="nginx:latest" required>
       </div>
-      <div>
-        <label class="form-label">Placement</label>
-        <div style="display:flex; gap:12px; align-items:center; margin-top:6px;">
-          <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
-            <input type="radio" name="placement" value="auto" checked
-                   onchange="document.getElementById('pin-select').style.display='none'"> Auto
-          </label>
-          <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
-            <input type="radio" name="placement" value="pin"
-                   onchange="document.getElementById('pin-select').style.display='inline-block'"> Pin to node
-          </label>
-          <select name="target_node" id="pin-select" class="role-select" style="display:none;">
-            {% for n in compute_nodes %}
-            <option value="{{ n.name }}">{{ n.name }}</option>
-            {% endfor %}
+
+      <div class="form-row">
+        <label class="form-label">Name <span class="form-hint">(optional — Docker generates if blank)</span></label>
+        <input type="text" name="name" class="form-input" placeholder="my-app">
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">Ports <span class="form-hint">(one per line, e.g. 8080:80)</span></label>
+        <textarea name="ports" class="form-input" rows="2" style="resize:vertical;" placeholder="8080:80"></textarea>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">Environment <span class="form-hint">(one per line, KEY=VALUE)</span></label>
+        <textarea name="env_vars" class="form-input" rows="2" style="resize:vertical;" placeholder="MY_VAR=value"></textarea>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">Volumes <span class="form-hint">(one per line, /host:/container)</span></label>
+        <textarea name="volumes" class="form-input" rows="2" style="resize:vertical;"></textarea>
+      </div>
+
+      <div class="form-row" style="display:flex; gap:24px; flex-wrap:wrap;">
+        <div>
+          <label class="form-label">Restart Policy</label>
+          <select name="restart_policy" class="role-select">
+            <option value="no">No</option>
+            <option value="always">Always</option>
+            <option value="on-failure">On failure</option>
+            <option value="unless-stopped">Unless stopped</option>
           </select>
         </div>
+        <div>
+          <label class="form-label">Placement</label>
+          <div style="display:flex; gap:12px; align-items:center; margin-top:6px;">
+            <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
+              <input type="radio" name="placement" value="auto" checked> Auto
+            </label>
+            <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
+              <input type="radio" name="placement" value="pin"> Pin to node
+            </label>
+            <select name="target_node" id="pin-select" class="role-select" style="display:none;">
+              {% for n in compute_nodes %}
+              <option value="{{ n.name }}">{{ n.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
       </div>
-    </div>
 
-    <div style="margin-top:20px;">
-      <button type="submit" class="btn-primary">Deploy</button>
-    </div>
-  </form>
-  <div id="deploy-result" style="margin-top:12px;"></div>
+      <div style="margin-top:20px;">
+        <button type="submit" class="btn-primary">Deploy</button>
+      </div>
+    </form>
+    <div id="deploy-result" style="margin-top:12px;"></div>
+  </div>
   <script>
+  function toggleDeploy() {
+    var panel = document.getElementById('deploy-panel');
+    var btn = document.getElementById('deploy-toggle');
+    var open = panel.style.display !== 'none';
+    panel.style.display = open ? 'none' : '';
+    btn.textContent = open ? '＋ Deploy Container' : '✕ Close';
+  }
   (function() {
     var sel = document.getElementById('pin-select');
-    var radios = document.querySelectorAll('input[name="placement"]');
-    radios.forEach(function(r) {
+    document.querySelectorAll('input[name="placement"]').forEach(function(r) {
       r.addEventListener('change', function() {
         sel.style.display = this.value === 'pin' ? 'inline-block' : 'none';
       });
     });
-    var checked = document.querySelector('input[name="placement"]:checked');
-    if (checked && checked.value === 'pin') sel.style.display = 'inline-block';
   })();
   </script>
   {% endif %}
@@ -140,7 +149,7 @@
             {{ c.ports or '—' }}
           </td>
           <td>
-            <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+            <div style="display:flex; gap:4px; align-items:center; flex-wrap:nowrap; white-space:nowrap;">
               {% if c.state == 'running' %}
               <button class="btn-sm"
                       hx-post="/containers/{{ node.name }}/{{ c.name }}/stop"
@@ -162,8 +171,8 @@
                       hx-target="#r-{{ node.name }}-{{ c.name }}"
                       hx-swap="innerHTML"
                       hx-confirm="Remove container {{ c.name }}? This cannot be undone.">Remove</button>
-              <span id="r-{{ node.name }}-{{ c.name }}" style="font-size:12px;"></span>
             </div>
+            <span id="r-{{ node.name }}-{{ c.name }}" style="font-size:12px; color:#8b949e;"></span>
           </td>
         </tr>
         {% endfor %}
