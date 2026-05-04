@@ -381,20 +381,14 @@ copy_files() {
         chown root:root "${BASEHUB_INSTALL_DIR}/scripts/$(basename "$f")"
     done
 
-    echo
-    echo -e "  ${DIM}Copied:${RESET}"
-    find "${BASEHUB_INSTALL_DIR}" \
+    chown -R "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}"
+
+    local file_count
+    file_count=$(find "${BASEHUB_INSTALL_DIR}" \
         -not -path "${VENV_DIR}/*" \
         -not -name "config.json" \
-        -type f \
-        | sort \
-        | while read -r f; do
-            echo -e "    ${DIM}${f}${RESET}"
-          done
-    echo
-
-    chown -R "${BASEHUB_USER}:${BASEHUB_USER}" "${BASEHUB_INSTALL_DIR}"
-    ok "All files copied"
+        -type f | wc -l)
+    ok "${file_count} files deployed to ${BASEHUB_INSTALL_DIR}"
 
     test -f "${BASEHUB_INSTALL_DIR}/server.py"           || die "server.py missing after copy"
     test -f "${BASEHUB_INSTALL_DIR}/config.py"           || die "config.py missing after copy"
@@ -558,25 +552,60 @@ EOF
 }
 
 enable_service() {
-    step "Enabling and starting basehub service..."
+    step "Enabling and starting ${BASEHUB_SERVICE}..."
     systemctl daemon-reload
     systemctl enable "$BASEHUB_SERVICE" --quiet
     systemctl start "$BASEHUB_SERVICE"
-    ok "basehub service enabled and started"
+    ok "Service started"
+
+    echo -ne "  ${DIM}Waiting for BaseHub to come up"
+    local i=0
+    while [[ $i -lt 20 ]]; do
+        if curl -sf "http://localhost:7700/health" >/dev/null 2>&1; then
+            echo -e "${RESET}"
+            ok "Health check passed"
+            return 0
+        fi
+        echo -ne "."
+        sleep 1
+        i=$((i + 1))
+    done
+    echo -e "${RESET}"
+    warn "BaseHub did not respond on port 7700 within 20s"
+    echo
+    echo -e "  ${DIM}── Service logs ──────────────────────────────────────${RESET}"
+    journalctl -u "$BASEHUB_SERVICE" -n 30 --no-pager 2>/dev/null || true
+    echo
 }
 
 # ── success ────────────────────────────────────────────────────────────────────
 
 print_success() {
+    local HEALTH
+    HEALTH=$(curl -sf "http://localhost:7700/health" 2>/dev/null || echo "")
+
+    echo
+    echo -e "  ${DIM}── Startup logs ──────────────────────────────────────${RESET}"
+    journalctl -u "$BASEHUB_SERVICE" -n 25 --no-pager 2>/dev/null || true
+
     echo
     echo -e "  ${DIM}────────────────────────────────────────${RESET}"
     echo
-    echo -e "  ${GREEN}${BOLD}Unvara [${NODE_NAME}] is ready${RESET}  ${DIM}→${RESET}  ${BOLD}http://${SERVER_IP}:7700${RESET}"
+    if [[ -n "${HEALTH}" ]]; then
+        echo -e "  ${GREEN}${BOLD}✓ Unvara [${NODE_NAME}] is up and healthy${RESET}"
+    else
+        echo -e "  ${YELLOW}${BOLD}⚠ Unvara [${NODE_NAME}] started — check logs above for errors${RESET}"
+    fi
+    echo
+    echo -e "  ${BOLD}URL     :${RESET}  http://${SERVER_IP}:7700"
+    echo -e "  ${BOLD}Node    :${RESET}  ${NODE_NAME}"
+    echo -e "  ${BOLD}WG IP   :${RESET}  10.99.0.1"
+    echo -e "  ${BOLD}Service :${RESET}  ${BASEHUB_SERVICE}"
     echo
     echo -e "  ${CYAN}Visit the URL above to create your admin account.${RESET}"
     echo
-    echo -e "  ${DIM}Service status :  systemctl status ${BASEHUB_SERVICE}${RESET}"
-    echo -e "  ${DIM}Logs           :  journalctl -u ${BASEHUB_SERVICE} -f${RESET}"
+    echo -e "  ${DIM}Tail logs  :  journalctl -u ${BASEHUB_SERVICE} -f --no-pager${RESET}"
+    echo -e "  ${DIM}Status     :  systemctl status ${BASEHUB_SERVICE}${RESET}"
     echo
 }
 

@@ -28,37 +28,83 @@ die()  { echo -e "  ${RED}✗${RESET}  ${BOLD}$*${RESET}" >&2; exit 1; }
 # ── warning prompt ─────────────────────────────────────────────────────────────
 
 echo
-echo -e "  ${RED}${BOLD}⚠️  DEVELOPMENT RESET SCRIPT${RESET}"
-echo -e "  ${RED}${BOLD}⚠️  DO NOT RUN ON PRODUCTION NODES${RESET}"
+echo -e "  ${RED}${BOLD}⚠  DEVELOPMENT RESET SCRIPT${RESET}"
+echo -e "  ${RED}${BOLD}⚠  DO NOT RUN ON PRODUCTION NODES${RESET}"
 echo
 echo -e "  ${DIM}This will permanently destroy all Unvara data on this machine:${RESET}"
-echo -e "  ${DIM}  • All Unvara services${RESET}"
-echo -e "  ${DIM}  • The unvara_basehub database and the unvara PostgreSQL user${RESET}"
+echo -e "  ${DIM}  • All Unvara services (BaseHub + emergency sshd)${RESET}"
+echo -e "  ${DIM}  • nginx (if installed by Unvara for HTTPS)${RESET}"
+echo -e "  ${DIM}  • The unvara_basehub database and unvara PostgreSQL user${RESET}"
 echo -e "  ${DIM}  • The unvara system user${RESET}"
 echo -e "  ${DIM}  • /opt/unvara/ and everything in it${RESET}"
+echo -e "  ${DIM}  • WireGuard interface wg0${RESET}"
+echo -e "  ${DIM}  • All Unvara sudoers rules${RESET}"
 echo
 echo -ne "  ${BOLD}Type YES to continue:${RESET} "
 read -r confirm
 [[ "$confirm" == "YES" ]] || { echo -e "  ${DIM}Aborted.${RESET}"; exit 0; }
 echo
 
-# ── 1. stop and disable services ───────────────────────────────────────────────
+# ── 1. stop and disable unvara services ───────────────────────────────────────
 
 step "Stopping Unvara services..."
 for unit in $(systemctl list-units --plain --no-legend 'unvara-*.service' 2>/dev/null | awk '{print $1}'); do
     systemctl stop    "$unit" 2>/dev/null || true
     systemctl disable "$unit" 2>/dev/null || true
-    ok "Stopped and disabled: $unit"
+    ok "  stopped: $unit"
 done
 
-# ── 2. remove service files ────────────────────────────────────────────────────
+# ── 2. stop nginx (if installed by Unvara for HTTPS) ──────────────────────────
+
+step "Stopping nginx (if present)..."
+if systemctl is-active --quiet nginx 2>/dev/null; then
+    systemctl stop nginx
+    systemctl disable nginx 2>/dev/null || true
+    ok "nginx stopped and disabled"
+else
+    ok "nginx not running — skipped"
+fi
+
+# remove Unvara nginx site config
+rm -f /etc/nginx/sites-enabled/unvara
+rm -f /etc/nginx/sites-available/unvara
+rm -f /etc/letsencrypt/renewal-hooks/deploy/unvara-nginx.sh
+ok "nginx Unvara config removed"
+
+# ── 3. remove service files ────────────────────────────────────────────────────
 
 step "Removing service files..."
 rm -f /etc/systemd/system/unvara-*.service
+rm -f /etc/systemd/system/unvara-emergency-sshd.service
 systemctl daemon-reload
 ok "Service files removed"
 
-# ── 3. drop database ───────────────────────────────────────────────────────────
+# ── 4. remove emergency sshd config ───────────────────────────────────────────
+
+step "Removing emergency sshd config..."
+rm -f /etc/ssh/sshd_emergency.conf
+ok "Emergency sshd config removed"
+
+# ── 5. clean sshd_config ──────────────────────────────────────────────────────
+
+step "Cleaning sshd_config..."
+if grep -q '/opt/unvara/data/authorized_keys' /etc/ssh/sshd_config 2>/dev/null; then
+    sed -i 's|AuthorizedKeysFile .ssh/authorized_keys /opt/unvara/data/authorized_keys|AuthorizedKeysFile .ssh/authorized_keys|' /etc/ssh/sshd_config
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+    ok "sshd_config AuthorizedKeysFile restored"
+else
+    ok "sshd_config — no changes needed"
+fi
+
+# ── 6. remove sudoers rules ────────────────────────────────────────────────────
+
+step "Removing Unvara sudoers rules..."
+rm -f /etc/sudoers.d/unvara-wg
+rm -f /etc/sudoers.d/unvara-emergency
+rm -f /etc/sudoers.d/unvara-https
+ok "Sudoers rules removed"
+
+# ── 7. drop database ───────────────────────────────────────────────────────────
 
 step "Dropping database 'unvara_basehub'..."
 if command -v psql &>/dev/null; then
@@ -69,7 +115,7 @@ else
     warn "psql not found — skipping database drop"
 fi
 
-# ── 4. drop db user ────────────────────────────────────────────────────────────
+# ── 8. drop db user ────────────────────────────────────────────────────────────
 
 step "Dropping PostgreSQL role 'unvara'..."
 if command -v psql &>/dev/null; then
@@ -80,66 +126,60 @@ else
     warn "psql not found — skipping role drop"
 fi
 
-# ── 5. remove system user ──────────────────────────────────────────────────────
+# ── 9. remove system user ──────────────────────────────────────────────────────
 
 step "Removing system user 'unvara'..."
 userdel -r unvara 2>/dev/null || true
 ok "System user removed"
 
-# ── 6. remove install directory ────────────────────────────────────────────────
+# ── 10. clean SSH known_hosts ─────────────────────────────────────────────────
 
-step "Cleaning up SSH known_hosts..."
-
-
-# also clean WireGuard IPs
+step "Cleaning SSH known_hosts..."
 for wg_ip in $(seq 2 20); do
-    ssh-keygen -f "/root/.ssh/known_hosts" \
-      -R "10.99.0.${wg_ip}" 2>/dev/null || true
+    ssh-keygen -f "/root/.ssh/known_hosts" -R "10.99.0.${wg_ip}" 2>/dev/null || true
 done
-
 ok "SSH known_hosts cleaned"
+
+# ── 11. remove install directory ──────────────────────────────────────────────
 
 step "Removing /opt/unvara/..."
 rm -rf /opt/unvara/
 ok "/opt/unvara/ removed"
 
-# ── 7. reset firewall ─────────────────────────────────────────────────────────
+# ── 12. reset firewall ────────────────────────────────────────────────────────
 
 step "Resetting firewall..."
 ufw --force reset
 ufw --force disable
 ok "Firewall reset"
 
-# ── 8. remove WireGuard ────────────────────────────────────────────────────────
+# ── 13. remove WireGuard ──────────────────────────────────────────────────────
 
 step "Removing WireGuard..."
 systemctl stop wg-quick@wg0 2>/dev/null || true
 systemctl disable wg-quick@wg0 2>/dev/null || true
 rm -f /etc/wireguard/wg0.conf
 rm -rf /etc/wireguard/
-rm -f /etc/sudoers.d/unvara-wg
 ok "WireGuard removed"
 
-# ── 9. remove /etc/hosts entry ─────────────────────────────────────────────────
+# ── 14. clean /etc/hosts ──────────────────────────────────────────────────────
 
-step "Cleaning up /etc/hosts..."
-# remove any line added by install.sh: "127.0.1.1  <nodename>"
-# install.sh appends lines matching: 127.0.1.1  <word>
+step "Cleaning /etc/hosts..."
 sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
 ok "/etc/hosts cleaned"
 
-# ── 10. reset hostname ─────────────────────────────────────────────────────────
+# ── 15. reset hostname ────────────────────────────────────────────────────────
 
-step "Resetting hostname to 'RCPC'..."
-hostnamectl set-hostname RCPC
-ok "Hostname reset to 'RCPC'"
+step "Resetting hostname..."
+hostnamectl set-hostname "localhost"
+ok "Hostname reset"
 
-# ── done ───────────────────────────────────────────────────────────────────────
+# ── done ──────────────────────────────────────────────────────────────────────
 
 echo
 echo -e "  ${DIM}────────────────────────────────────────${RESET}"
 echo
-echo -e "  ${GREEN}${BOLD}Unvara reset complete — ready for fresh install${RESET}"
+echo -e "  ${GREEN}${BOLD}✓ Unvara reset complete — ready for fresh install${RESET}"
 echo
 echo -e "  ${DIM}Run: sudo bash install.sh${RESET}"
 echo
