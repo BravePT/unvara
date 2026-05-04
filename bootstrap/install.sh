@@ -373,6 +373,14 @@ copy_files() {
     cp -r "${REPO_BASEHUB}/static/."      "${BASEHUB_INSTALL_DIR}/static/"
     cp -r "${REPO_DIR}/ansible/."         "${BASEHUB_INSTALL_DIR}/ansible/"
 
+    # privileged helper scripts (owned root, not unvara)
+    mkdir -p "${BASEHUB_INSTALL_DIR}/scripts"
+    find "${REPO_DIR}/scripts" -maxdepth 1 -name "*.sh" | while read -r f; do
+        cp "$f" "${BASEHUB_INSTALL_DIR}/scripts/$(basename "$f")"
+        chmod 750 "${BASEHUB_INSTALL_DIR}/scripts/$(basename "$f")"
+        chown root:root "${BASEHUB_INSTALL_DIR}/scripts/$(basename "$f")"
+    done
+
     echo
     echo -e "  ${DIM}Copied:${RESET}"
     find "${BASEHUB_INSTALL_DIR}" \
@@ -619,6 +627,13 @@ main() {
 
     section "WireGuard"
     setup_wireguard
+
+    step "Writing HTTPS helper sudoers rule..."
+    cat > /etc/sudoers.d/unvara-https <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /opt/unvara/scripts/enable_https.sh
+SUDOERS
+    chmod 440 /etc/sudoers.d/unvara-https
+    ok "HTTPS sudoers rule written"
     WG_PUBKEY=$(cat /opt/unvara/data/wg/public.key)
     "$VENV_PYTHON" -c "
 import json

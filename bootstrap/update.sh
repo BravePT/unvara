@@ -55,6 +55,14 @@ update_local() {
     cp -r "${BASEHUB_SRC}/static/."    "${INSTALL_DIR}/static/"
     cp -r "${ANSIBLE_SRC}/."           "${INSTALL_DIR}/ansible/"
 
+    # privileged helper scripts — owned root so the sudoers rule is safe
+    mkdir -p "${INSTALL_DIR}/scripts"
+    find "${REPO_DIR}/scripts" -maxdepth 1 -name "*.sh" | while read -r f; do
+        cp "$f" "${INSTALL_DIR}/scripts/$(basename "$f")"
+        chmod 750 "${INSTALL_DIR}/scripts/$(basename "$f")"
+        chown root:root "${INSTALL_DIR}/scripts/$(basename "$f")"
+    done
+
     cp "${REPO_DIR}/VERSION"          "${INSTALL_DIR}/VERSION"
     cp "${REPO_DIR}/requirements.txt" "${INSTALL_DIR}/requirements.txt"
 
@@ -95,6 +103,12 @@ unvara ALL=(root) NOPASSWD: /usr/sbin/ufw delete allow 65456/tcp
 SUDOERS
         chmod 440 /etc/sudoers.d/unvara-emergency
         ok "Emergency access sudoers rule refreshed"
+
+        cat > /etc/sudoers.d/unvara-https <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /opt/unvara/scripts/enable_https.sh
+SUDOERS
+        chmod 440 /etc/sudoers.d/unvara-https
+        ok "HTTPS sudoers rule refreshed"
     fi
 
     # ── emergency access infrastructure (idempotent) ──────────────────────
@@ -190,15 +204,26 @@ with open('${INSTALL_DIR}/config.json') as f:
         journalctl -u "unvara-${NODE_NAME}" -n 20 --no-pager
         exit 1
     fi
+    # when HTTPS is enabled Uvicorn binds to 127.0.0.1:7701 (nginx proxies 7700)
+    HTTPS_ON=$(python3 -c "
+import json
+try:
+    print('true' if json.load(open('${INSTALL_DIR}/config.json')).get('https_enabled') else 'false')
+except Exception:
+    print('false')
+" 2>/dev/null || echo "false")
+    HEALTH_PORT=7700
+    [[ "${HTTPS_ON}" == "true" ]] && HEALTH_PORT=7701
+
     HEALTH=""
     for i in 1 2 3 4 5; do
-        HEALTH=$(curl -sf http://localhost:7700/health 2>/dev/null) && break
+        HEALTH=$(curl -sf "http://localhost:${HEALTH_PORT}/health" 2>/dev/null) && break
         sleep 2
     done
     if [[ -n "${HEALTH}" ]]; then
         ok "BaseHub ${NODE_NAME} is running — ${HEALTH}"
     else
-        error "BaseHub ${NODE_NAME} is active but not responding on port 7700"
+        error "BaseHub ${NODE_NAME} is active but not responding on port ${HEALTH_PORT}"
         journalctl -u "unvara-${NODE_NAME}" -n 20 --no-pager
         exit 1
     fi

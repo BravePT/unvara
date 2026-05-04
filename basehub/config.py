@@ -61,6 +61,17 @@ def _save_config(updates: dict) -> None:
     tmp.rename(CONFIG_PATH)
 
 
+def _get_host_port() -> tuple[str, int]:
+    """Return (host, port) for Uvicorn based on config.
+
+    When HTTPS is enabled nginx listens on 7700 (TLS) and proxies to Uvicorn
+    on loopback:7701. Without HTTPS Uvicorn binds publicly on 7700.
+    """
+    if _load_config().get("https_enabled"):
+        return "127.0.0.1", 7701
+    return "0.0.0.0", 7700
+
+
 def _load_version() -> str:
     try:
         return VERSION_PATH.read_text().strip()

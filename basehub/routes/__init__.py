@@ -16,6 +16,7 @@ from routes import (
     containers,
     dashboard,
     health,
+    https_settings,
     metrics,
     nodes,
     runbooks,
@@ -40,6 +41,7 @@ def register(app: FastAPI) -> None:
     app.include_router(sessions.router)
     app.include_router(api_keys.router)
     app.include_router(api_v1.router)
+    app.include_router(https_settings.router)
     app.include_router(users.router)
     app.include_router(ssh_keys.router)
     app.include_router(runbooks.router)

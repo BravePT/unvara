@@ -20,7 +20,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from core import database, hmac_auth
-from config import HOST, PORT, WG_PUB_KEY, _load_config
+from config import HOST, PORT, WG_PUB_KEY, _get_host_port, _load_config
 from cluster_state import _cluster_sync_loop
 from csrf import CSRFMiddleware
 from hmac_mw import HMACMiddleware
@@ -203,5 +203,6 @@ async def startup() -> None:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    logger.info(f"Starting BaseHub server on {HOST}:{PORT}")
-    uvicorn.run(app, host=HOST, port=PORT)
+    host, port = _get_host_port()
+    logger.info(f"Starting BaseHub server on {host}:{port}")
+    uvicorn.run(app, host=host, port=port)
