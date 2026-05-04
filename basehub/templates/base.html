@@ -18,42 +18,122 @@
   <div class="layout">
 
     <nav class="sidebar">
+
+      <!-- Logo -->
       <div class="sidebar-logo">
-        <span class="logo-hc">UV</span>
-        <div>
-          <span class="logo-text">Unvara</span>
-          <span class="version">v{{ version }}</span>
+        <img src="/static/logo.png" alt="Unvara" class="sidebar-logo-img"
+             onerror="this.style.display='none'">
+        <span class="version">v{{ version }}</span>
+      </div>
+
+      <!-- Main nav -->
+      {% set p = request.url.path %}
+      <ul class="nav-links">
+        <li>
+          <a href="/" class="nav-link {% if p == '/' %}active{% endif %}">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+              <rect x="1" y="1" width="6" height="6" rx="1.5"/>
+              <rect x="9" y="1" width="6" height="6" rx="1.5"/>
+              <rect x="1" y="9" width="6" height="6" rx="1.5"/>
+              <rect x="9" y="9" width="6" height="6" rx="1.5"/>
+            </svg>
+            Dashboard
+          </a>
+        </li>
+        <li>
+          <a href="/nodes" class="nav-link {% if p.startswith('/nodes') %}active{% endif %}">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+              <rect x="1" y="1.5" width="14" height="5" rx="1.5"/>
+              <rect x="1" y="9.5" width="14" height="5" rx="1.5"/>
+              <rect x="11.5" y="3" width="2" height="2" rx=".5"/>
+              <rect x="11.5" y="11" width="2" height="2" rx=".5"/>
+            </svg>
+            Nodes
+          </a>
+        </li>
+        <li>
+          <a href="/containers" class="nav-link {% if p.startswith('/containers') %}active{% endif %}">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M8 1.5L14 4.5V11.5L8 14.5L2 11.5V4.5z"/>
+              <path d="M8 1.5V14.5M2 4.5L8 7.5L14 4.5"/>
+            </svg>
+            Containers
+          </a>
+        </li>
+        {% if request.state.session_user.r == 'admin' %}
+        <li>
+          <a href="/runbooks" class="nav-link {% if p.startswith('/runbooks') %}active{% endif %}">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M6 3.5l7 4.5-7 4.5V3.5z"/>
+              <rect x="1.5" y="3" width="2" height="10" rx="1"/>
+            </svg>
+            Runbooks
+          </a>
+        </li>
+        <li>
+          <a href="/settings/api-keys" class="nav-link {% if p.startswith('/settings/api-keys') %}active{% endif %}">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="5.5" cy="5.5" r="3.5"/>
+              <path d="M9 9l5.5 5.5"/>
+              <path d="M11 11.5l1.5-1.5"/>
+            </svg>
+            API Keys
+          </a>
+        </li>
+        <li>
+          <a href="/settings/secrets" class="nav-link {% if p.startswith('/settings/secrets') %}active{% endif %}">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+              <rect x="2" y="7" width="12" height="8" rx="1.5"/>
+              <path d="M5 7V5.5a3 3 0 016 0V7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="8" cy="11.5" r="1.5"/>
+            </svg>
+            Secrets
+          </a>
+        </li>
+        <li>
+          <a href="/audit" class="nav-link {% if p.startswith('/audit') %}active{% endif %}">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+              <rect x="1" y="2.5" width="9" height="1.5" rx=".75"/>
+              <rect x="1" y="6"   width="14" height="1.5" rx=".75"/>
+              <rect x="1" y="9.5" width="11" height="1.5" rx=".75"/>
+              <rect x="1" y="13"  width="7"  height="1.5" rx=".75"/>
+            </svg>
+            Audit
+          </a>
+        </li>
+        {% endif %}
+      </ul>
+
+      <!-- User area -->
+      <div class="sidebar-user" id="userMenu">
+        <button class="sidebar-user-btn" type="button" onclick="toggleUserMenu(event)">
+          <div class="user-avatar">{{ request.state.session_user.u[0] | upper }}</div>
+          <div class="user-info">
+            <span class="user-name">{{ request.state.session_user.u }}</span>
+            <span class="user-role">{{ 'Administrator' if request.state.session_user.r == 'admin' else 'Viewer' }}</span>
+          </div>
+          <svg class="user-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 6l4 4 4-4"/>
+          </svg>
+        </button>
+        <div class="user-dropdown">
+          <a href="/settings/account" class="dropdown-item">Account</a>
+          <a href="/settings/ssh-keys" class="dropdown-item">SSH Keys</a>
+          {% if request.state.session_user.r == 'admin' %}
+          <a href="/settings/users" class="dropdown-item">Users</a>
+          {% endif %}
+          <a href="/settings/sessions" class="dropdown-item">Sessions</a>
+          {% if request.state.session_user.r == 'admin' %}
+          <a href="/settings/https" class="dropdown-item">HTTPS</a>
+          {% endif %}
+          <div class="dropdown-divider"></div>
+          <form method="post" action="/logout">
+            <input type="hidden" name="_csrf" value="{{ csrf_token(request) }}">
+            <button class="dropdown-item dropdown-signout" type="submit">Sign out</button>
+          </form>
         </div>
       </div>
-      <ul class="nav-links">
-        <li><a href="/" class="nav-link {% if active == 'dashboard' %}active{% endif %}">Dashboard</a></li>
-        <li><a href="/nodes" class="nav-link {% if active == 'nodes' %}active{% endif %}">Nodes</a></li>
-        <li><a href="/containers" class="nav-link {% if active == 'containers' %}active{% endif %}">Containers</a></li>
-        {% if request.state.session_user.r == 'admin' %}
-        <li><a href="/audit" class="nav-link {% if active == 'audit' %}active{% endif %}">Audit Log</a></li>
-        <li><a href="/runbooks" class="nav-link {% if active == 'runbooks' %}active{% endif %}">Runbooks</a></li>
-        {% endif %}
-      </ul>
-      <div class="nav-section-label">Settings</div>
-      <ul class="nav-links">
-        {% if request.state.session_user.r == 'admin' %}
-        <li><a href="/settings/users" class="nav-link {% if active == 'settings' %}active{% endif %}">Users</a></li>
-        <li><a href="/settings/ssh-keys" class="nav-link {% if active == 'settings' %}active{% endif %}">SSH Keys</a></li>
-        <li><a href="/settings/api-keys" class="nav-link {% if active == 'settings' %}active{% endif %}">API Keys</a></li>
-        <li><a href="/settings/secrets" class="nav-link {% if active == 'secrets' %}active{% endif %}">Secrets</a></li>
-        <li><a href="/settings/https" class="nav-link {% if active == 'https' %}active{% endif %}">HTTPS</a></li>
-        {% endif %}
-        <li><a href="/settings/account" class="nav-link {% if active == 'account' %}active{% endif %}">Account</a></li>
-        <li><a href="/settings/sessions" class="nav-link {% if active == 'sessions' %}active{% endif %}">Sessions</a></li>
-      </ul>
-      <div style="margin-top:auto; padding:16px 8px 0;">
-        <form method="post" action="/logout">
-          <input type="hidden" name="_csrf" value="{{ csrf_token(request) }}">
-          <button class="btn-cancel" type="submit" style="font-size:12px; padding:8px 12px; width:100%; text-align:left;">
-            ⎋ Sign out
-          </button>
-        </form>
-      </div>
+
     </nav>
 
     <main class="content">
@@ -66,5 +146,14 @@
 
   </div>
 
+  <script>
+    function toggleUserMenu(e) {
+      e.stopPropagation();
+      document.getElementById('userMenu').classList.toggle('open');
+    }
+    document.addEventListener('click', function() {
+      document.getElementById('userMenu').classList.remove('open');
+    });
+  </script>
 </body>
 </html>
