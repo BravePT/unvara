@@ -136,6 +136,9 @@ def init_db() -> None:
             """)
             # safe migration for source_node column on existing installs
             cur.execute("ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS source_node VARCHAR(64)")
+            # 0.8.3: TOTP 2FA columns on users
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS backup_codes TEXT")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS ssh_keys (
                     id           SERIAL PRIMARY KEY,
@@ -678,7 +681,8 @@ def get_user_by_username(username: str) -> dict | None:
     with _connect() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, username, password_hash, role, created_at, last_login
+                SELECT id, username, password_hash, role, created_at, last_login,
+                       totp_secret, backup_codes
                 FROM users WHERE username = %s
             """, (username,))
             row = cur.fetchone()
@@ -729,6 +733,48 @@ def count_admins() -> int:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'")
             return cur.fetchone()[0]
+
+
+def set_user_totp(username: str, encrypted_secret: str, encrypted_backup_codes: str) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET totp_secret = %s, backup_codes = %s WHERE username = %s",
+                (encrypted_secret, encrypted_backup_codes, username),
+            )
+        conn.commit()
+
+
+def clear_user_totp(username: str) -> None:
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET totp_secret = NULL, backup_codes = NULL WHERE username = %s",
+                (username,),
+            )
+        conn.commit()
+
+
+def consume_backup_code(username: str, code: str) -> bool:
+    """Remove a backup code if present. Returns True if the code was valid."""
+    user = get_user_by_username(username)
+    if not user or not user.get("backup_codes"):
+        return False
+    try:
+        codes = json.loads(crypto.maybe_decrypt(user["backup_codes"]))
+    except Exception:
+        return False
+    if code not in codes:
+        return False
+    codes.remove(code)
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET backup_codes = %s WHERE username = %s",
+                (crypto.encrypt(json.dumps(codes)), username),
+            )
+        conn.commit()
+    return True
 
 
 def update_password(username: str, new_hash: str) -> bool:

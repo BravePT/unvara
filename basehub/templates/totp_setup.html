@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-title">Enable Two-Factor Authentication</div>
+  <div class="page-subtitle">Add your account to an authenticator app, then confirm below</div>
+</div>
+
+<div class="section" style="max-width:520px;">
+  <div class="form-card">
+
+    <p style="margin:0 0 20px; font-size:14px; color:#8b949e; line-height:1.6;">
+      Open your authenticator app (Google Authenticator, Authy, or similar)
+      and add a new account manually using the key below.
+    </p>
+
+    <div style="margin-bottom:20px;">
+      <div class="form-label" style="margin-bottom:8px;">Secret key</div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <code id="secret-key"
+              style="flex:1; background:#161b22; border:1px solid #30363d; border-radius:6px;
+                     padding:10px 14px; font-size:15px; letter-spacing:.12em; color:#e6edf3;
+                     font-family:monospace; user-select:all;">{{ grouped_secret }}</code>
+        <button type="button"
+                onclick="copyText('secret-key', this)"
+                class="btn-secondary"
+                style="white-space:nowrap; font-size:12px; padding:6px 12px;">Copy</button>
+      </div>
+      <p class="form-hint" style="margin-top:6px;">
+        Account: your username &nbsp;·&nbsp; Type: Time-based (TOTP) &nbsp;·&nbsp; Digits: 6
+      </p>
+    </div>
+
+    <details style="margin-bottom:20px;">
+      <summary style="font-size:12px; color:#8b949e; cursor:pointer; user-select:none;">
+        Show setup URI (for apps that support manual import)
+      </summary>
+      <div style="margin-top:10px; display:flex; align-items:flex-start; gap:10px;">
+        <code id="setup-uri"
+              style="flex:1; background:#161b22; border:1px solid #30363d; border-radius:6px;
+                     padding:8px 12px; font-size:11px; color:#8b949e; word-break:break-all;
+                     font-family:monospace;">{{ uri }}</code>
+        <button type="button"
+                onclick="copyText('setup-uri', this)"
+                class="btn-secondary"
+                style="white-space:nowrap; font-size:12px; padding:6px 12px; flex-shrink:0;">Copy</button>
+      </div>
+    </details>
+
+    <hr style="border:none; border-top:1px solid #30363d; margin:0 0 20px;">
+
+    {% if error %}
+    <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
+    {% endif %}
+
+    <p style="margin:0 0 14px; font-size:14px; color:#c9d1d9;">
+      Once your authenticator shows a code, enter it below to confirm the setup.
+    </p>
+
+    <form method="post" action="/settings/account/2fa/confirm">
+      <input type="hidden" name="_csrf" value="{{ csrf_token(request) }}">
+      <input type="hidden" name="setup_token" value="{{ setup_token }}">
+
+      <div class="form-row">
+        <label class="form-label" for="code">
+          Verification code
+          <span class="form-hint">6-digit code from your app</span>
+        </label>
+        <input class="form-input"
+               id="code"
+               name="code"
+               type="text"
+               inputmode="numeric"
+               autocomplete="one-time-code"
+               maxlength="6"
+               placeholder="000000"
+               autofocus
+               required>
+      </div>
+
+      <div class="form-actions" style="margin-top:20px; display:flex; gap:10px; align-items:center;">
+        <button class="btn-primary" type="submit">Confirm and enable →</button>
+        <a href="/settings/account" style="font-size:13px; color:#8b949e;">Cancel</a>
+      </div>
+    </form>
+
+  </div>
+</div>
+
+<script>
+  function copyText(id, btn) {
+    var text = document.getElementById(id).textContent.trim();
+    navigator.clipboard.writeText(text).then(function() {
+      var orig = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(function() { btn.textContent = orig; }, 1500);
+    });
+  }
+</script>
+
+{% endblock %}

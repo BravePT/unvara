@@ -93,7 +93,7 @@ def _get_api_key_session(request: Request) -> dict | None:
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    _OPEN_PATHS = frozenset({"/login", "/health", "/node", "/ping"})
+    _OPEN_PATHS = frozenset({"/login", "/login/2fa", "/health", "/node", "/ping"})
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path

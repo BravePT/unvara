@@ -5,8 +5,10 @@ import logging
 import time as _time
 
 import bcrypt
+import pyotp
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import watchdog
 from core import database
@@ -18,7 +20,7 @@ from config import (
 )
 from cluster_state import _push_cluster_state_to_peers
 from hmac_mw import _request_ip
-from session import _get_session, _set_session_cookie
+from session import _get_session, _load_session_secret, _set_session_cookie
 from templating import templates
 
 
@@ -28,6 +30,35 @@ router = APIRouter()
 _LOGIN_ATTEMPTS: dict[str, list[float]] = {}
 _RATE_LIMIT_WINDOW = 300   # 5 minutes
 _RATE_LIMIT_MAX    = 10    # attempts per window
+
+_2FA_COOKIE = "_2fa_pending"
+_2FA_MAX_AGE = 300  # 5 minutes
+
+
+def _get_2fa_signer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(_load_session_secret(), salt="unvara-2fa-pending")
+
+
+def _set_2fa_pending(response, username: str, role: str) -> None:
+    token = _get_2fa_signer().dumps({"u": username, "r": role})
+    response.set_cookie(
+        key=_2FA_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="strict",
+        max_age=_2FA_MAX_AGE,
+        secure=bool(_load_config().get("https_enabled", False)),
+    )
+
+
+def _get_2fa_pending(request: Request) -> dict | None:
+    token = request.cookies.get(_2FA_COOKIE, "")
+    if not token:
+        return None
+    try:
+        return _get_2fa_signer().loads(token, max_age=_2FA_MAX_AGE)
+    except (BadSignature, SignatureExpired, Exception):
+        return None
 
 
 def _check_rate_limit(ip: str) -> bool:
@@ -167,6 +198,13 @@ async def login_post(
         )
         return _render_login("Invalid username or password.", False, 401)
 
+    # If 2FA is enabled, redirect to the second factor page before creating a session
+    if user.get("totp_secret"):
+        logger.info(f"login_post: user {username!r} requires 2FA")
+        response = RedirectResponse(url="/login/2fa", status_code=303)
+        _set_2fa_pending(response, username, user["role"])
+        return response
+
     try:
         database.update_last_login(username)
     except Exception:
@@ -179,6 +217,81 @@ async def login_post(
     )
     response = RedirectResponse(url="/", status_code=303)
     _set_session_cookie(response, username, user["role"],
+                        ip=_request_ip(request),
+                        user_agent=request.headers.get("user-agent", ""))
+    return response
+
+
+@router.get("/login/2fa", response_class=HTMLResponse)
+async def login_2fa_page(request: Request) -> HTMLResponse:
+    if _get_2fa_pending(request) is None:
+        return RedirectResponse(url="/login", status_code=302)
+    return templates.TemplateResponse(request=request, name="login_2fa.html", context={})
+
+
+@router.post("/login/2fa", response_class=HTMLResponse)
+async def login_2fa_post(
+    request: Request,
+    code: str = Form(""),
+) -> HTMLResponse:
+    pending = _get_2fa_pending(request)
+    if pending is None:
+        return RedirectResponse(url="/login", status_code=302)
+
+    username = pending.get("u", "")
+    role = pending.get("r", "")
+
+    def _render_2fa(error: str) -> HTMLResponse:
+        return templates.TemplateResponse(
+            request=request,
+            name="login_2fa.html",
+            context={"error": error},
+            status_code=401,
+        )
+
+    code = code.strip()
+    if not code:
+        return _render_2fa("Please enter your authentication code.")
+
+    try:
+        user = database.get_user_by_username(username)
+    except Exception:
+        user = None
+
+    if user is None:
+        return _render_2fa("Authentication failed. Please sign in again.")
+
+    if user.get("totp_secret"):
+        from core import crypto
+        try:
+            secret = crypto.maybe_decrypt(user["totp_secret"])
+        except Exception:
+            return _render_2fa("Authentication failed. Please sign in again.")
+
+        verified = pyotp.TOTP(secret).verify(code, valid_window=1)
+        if not verified:
+            verified = database.consume_backup_code(username, code)
+
+        if not verified:
+            database.log_audit(
+                actor=username, actor_ip=_request_ip(request),
+                action="login_2fa_failed", target=username, success=False,
+            )
+            return _render_2fa("Invalid code. Please try again.")
+
+    try:
+        database.update_last_login(username)
+    except Exception:
+        pass
+
+    logger.info(f"login_2fa_post: user {username!r} authenticated via 2FA")
+    database.log_audit(
+        actor=username, actor_ip=_request_ip(request),
+        action="login", target=username, details={"role": role, "2fa": True},
+    )
+    response = RedirectResponse(url="/", status_code=303)
+    response.delete_cookie(_2FA_COOKIE)
+    _set_session_cookie(response, username, role,
                         ip=_request_ip(request),
                         user_agent=request.headers.get("user-agent", ""))
     return response

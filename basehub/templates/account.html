@@ -3,11 +3,24 @@
 
 <div class="page-header">
   <div class="page-title">Account</div>
-  <div class="page-subtitle">Change your password</div>
+  <div class="page-subtitle">Password and security settings</div>
 </div>
+
+{% if error == 'wrong_password' %}
+<div style="background:#2c1c1c; border:1px solid #803838; border-radius:6px;
+            padding:12px 16px; margin-bottom:20px; max-width:480px; color:#f85149; font-size:14px;">
+  Incorrect password — two-factor authentication was not disabled.
+</div>
+{% elif msg == '2fa_disabled' %}
+<div style="background:#1c2c1c; border:1px solid #388038; border-radius:6px;
+            padding:12px 16px; margin-bottom:20px; max-width:480px; color:#3fb950; font-size:14px;">
+  Two-factor authentication has been disabled.
+</div>
+{% endif %}
 
 <div class="section" style="max-width:480px;">
   <div class="form-card">
+    <div style="font-size:14px; font-weight:600; color:#c9d1d9; margin-bottom:16px;">Change password</div>
     <form hx-post="/settings/account"
           hx-target="#account-msg"
           hx-swap="innerHTML">
@@ -39,6 +52,48 @@
 
     </form>
     <div id="account-msg" style="margin-top:12px; min-height:1.5em;"></div>
+  </div>
+</div>
+
+<div class="section" style="max-width:480px; margin-top:24px;">
+  <div class="form-card">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+      <div style="font-size:14px; font-weight:600; color:#c9d1d9;">Two-Factor Authentication</div>
+      {% if totp_enabled %}
+      <span style="background:#1c3a1c; color:#3fb950; border:1px solid #388038;
+                   font-size:11px; padding:2px 8px; border-radius:4px; font-weight:600;">Enabled</span>
+      {% else %}
+      <span style="background:#21262d; color:#8b949e; border:1px solid #30363d;
+                   font-size:11px; padding:2px 8px; border-radius:4px;">Disabled</span>
+      {% endif %}
+    </div>
+    <p style="margin:0 0 16px; font-size:13px; color:#8b949e; line-height:1.5;">
+      Require a time-based one-time code from an authenticator app on every login.
+    </p>
+
+    {% if totp_enabled %}
+    <form method="post" action="/settings/account/2fa/disable">
+      <input type="hidden" name="_csrf" value="{{ csrf_token(request) }}">
+      <div class="form-row" style="margin-bottom:12px;">
+        <label class="form-label" for="disable-password">
+          Current password
+          <span class="form-hint">required to disable 2FA</span>
+        </label>
+        <input class="form-input" id="disable-password" name="current_password"
+               type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn-secondary" type="submit"
+              style="color:#f85149; border-color:#f85149;">
+        Disable two-factor authentication
+      </button>
+    </form>
+    {% else %}
+    <a href="/settings/account/2fa/setup" class="btn-primary"
+       style="display:inline-block;">
+      Enable two-factor authentication →
+    </a>
+    {% endif %}
+
   </div>
 </div>
 

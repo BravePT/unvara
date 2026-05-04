@@ -55,7 +55,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
     """
 
     _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-    _EXEMPT_PATHS = frozenset({"/login", "/health", "/node", "/ping"})
+    _EXEMPT_PATHS = frozenset({"/login", "/login/2fa", "/health", "/node", "/ping"})
     _EXEMPT_PREFIXES = (
         "/static",
         "/api/wg/",

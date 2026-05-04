@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unvara — Two-Factor Authentication</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+</head>
+<body>
+  <div class="setup-wrap">
+
+    <div class="setup-logo">
+      <span class="logo-hc">UV</span>
+      <span class="logo-text">Unvara</span>
+    </div>
+
+    <div class="setup-card" style="max-width:420px">
+      <h1 class="setup-title">Two-Factor Authentication</h1>
+      <p class="setup-lead">Enter the 6-digit code from your authenticator app.</p>
+
+      {% if error %}
+      <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
+      {% endif %}
+
+      <form method="post" action="/login/2fa">
+        <div class="form-row">
+          <label class="form-label" for="code">Authentication code</label>
+          <input class="form-input"
+                 id="code"
+                 name="code"
+                 type="text"
+                 inputmode="numeric"
+                 autocomplete="one-time-code"
+                 maxlength="17"
+                 autofocus
+                 placeholder="000000"
+                 required>
+        </div>
+        <div class="form-actions" style="margin-top:20px">
+          <button class="btn-primary" type="submit">Verify →</button>
+        </div>
+      </form>
+
+      <p style="margin-top:20px; font-size:12px; color:#8b949e; text-align:center;">
+        Lost access to your app? Enter one of your backup codes instead<br>
+        (format: <code style="font-size:11px">xxxxxxxx-xxxxxxxx</code>).
+      </p>
+    </div>
+  </div>
+</body>
+</html>
