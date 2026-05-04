@@ -1,0 +1,14 @@
+{% if nodes %}
+<div class="dash-list">
+  {% for node in nodes %}
+  <div class="dash-list-row">
+    <span class="status-dot {% if node.status == 'alive' %}alive{% else %}unreachable{% endif %}"></span>
+    <a href="/nodes/{{ node.name }}" class="dash-list-name">{{ node.name }}</a>
+    <span class="dash-list-node">{{ node.role }}</span>
+    <span class="dash-list-status">v{{ node.version or '?' }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="dash-list-empty">No nodes registered.</p>
+{% endif %}

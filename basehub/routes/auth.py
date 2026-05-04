@@ -72,6 +72,16 @@ def _check_rate_limit(ip: str) -> bool:
     return False
 
 
+def _retry_after_seconds(ip: str) -> int:
+    """Return seconds remaining in the rate limit window for this IP, or 0 if not limited."""
+    now = _time.monotonic()
+    recent = [t for t in _LOGIN_ATTEMPTS.get(ip, []) if now - t < _RATE_LIMIT_WINDOW]
+    if len(recent) < _RATE_LIMIT_MAX:
+        return 0
+    remaining = int(min(recent) + _RATE_LIMIT_WINDOW - now)
+    return max(1, min(remaining, _RATE_LIMIT_WINDOW))
+
+
 def _standby_login_response(request: Request) -> HTMLResponse | None:
     """Return a standby page if this node is not the leader and the leader is reachable.
 
@@ -113,10 +123,11 @@ async def login_page(request: Request) -> HTMLResponse:
         first_run = database.count_users() == 0
     except Exception:
         first_run = False
+    ip = _request_ip(request)
     return templates.TemplateResponse(
         request=request,
         name="login.html",
-        context={"first_run": first_run},
+        context={"first_run": first_run, "retry_after_seconds": _retry_after_seconds(ip)},
     )
 
 
@@ -131,7 +142,8 @@ async def login_post(
     if standby is not None:
         return standby
 
-    if _check_rate_limit(_request_ip(request)):
+    ip = _request_ip(request)
+    if _check_rate_limit(ip):
         try:
             no_users = database.count_users() == 0
         except Exception:
@@ -139,7 +151,10 @@ async def login_post(
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"first_run": no_users, "error": "Too many login attempts. Try again later."},
+            context={
+                "first_run": no_users,
+                "retry_after_seconds": _retry_after_seconds(ip),
+            },
             status_code=429,
         )
 

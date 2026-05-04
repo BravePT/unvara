@@ -24,71 +24,99 @@
       <p class="setup-lead">Sign in to continue to Unvara.</p>
       {% endif %}
 
-      {% if error %}
-      <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
-      {% endif %}
-
-      <form method="post" action="/login">
-        <div class="form-row">
-          <label class="form-label" for="username">Username</label>
-          <input class="form-input"
-                 id="username"
-                 name="username"
-                 type="text"
-                 autocomplete="username"
-                 autofocus
-                 required>
-        </div>
-
-        <div class="form-row" style="margin-top:12px">
-          <label class="form-label" for="password">Password</label>
-          <div style="position:relative;">
-            <input class="form-input"
-                   id="password"
-                   name="password"
-                   type="password"
-                   autocomplete="{% if first_run %}new-password{% else %}current-password{% endif %}"
-                   {% if first_run %}style="padding-right:52px;"{% endif %}
-                   required>
-            {% if first_run %}
-            <button type="button"
-                    onclick="togglePw('password', this)"
-                    style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
-                           background:none; border:none; color:#8b949e; font-size:11px;
-                           cursor:pointer; padding:2px 4px; font-family:inherit;">Show</button>
-            {% endif %}
-          </div>
-        </div>
-
-        {% if first_run %}
-        <div class="form-row" style="margin-top:12px">
-          <label class="form-label" for="confirm_password">Confirm Password</label>
-          <div style="position:relative;">
-            <input class="form-input"
-                   id="confirm_password"
-                   name="confirm_password"
-                   type="password"
-                   autocomplete="new-password"
-                   style="padding-right:52px;"
-                   required>
-            <button type="button"
-                    onclick="togglePw('confirm_password', this)"
-                    style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
-                           background:none; border:none; color:#8b949e; font-size:11px;
-                           cursor:pointer; padding:2px 4px; font-family:inherit;">Show</button>
-          </div>
-        </div>
+      <!-- Login form -->
+      <div id="login-form">
+        {% if error %}
+        <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
         {% endif %}
 
-        <div class="form-actions" style="margin-top:20px">
-          <button class="btn-primary" type="submit">
-            {% if first_run %}Create account →{% else %}Sign in →{% endif %}
-          </button>
-        </div>
-      </form>
+        <form method="post" action="/login">
+          <div class="form-row">
+            <label class="form-label" for="username">Username</label>
+            <input class="form-input"
+                   id="username"
+                   name="username"
+                   type="text"
+                   autocomplete="username"
+                   autofocus
+                   required>
+          </div>
+
+          <div class="form-row" style="margin-top:12px">
+            <label class="form-label" for="password">Password</label>
+            <div style="position:relative;">
+              <input class="form-input"
+                     id="password"
+                     name="password"
+                     type="password"
+                     autocomplete="{% if first_run %}new-password{% else %}current-password{% endif %}"
+                     {% if first_run %}style="padding-right:52px;"{% endif %}
+                     required>
+              {% if first_run %}
+              <button type="button"
+                      onclick="togglePw('password', this)"
+                      style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
+                             background:none; border:none; color:#8b949e; font-size:11px;
+                             cursor:pointer; padding:2px 4px; font-family:inherit;">Show</button>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if first_run %}
+          <div class="form-row" style="margin-top:12px">
+            <label class="form-label" for="confirm_password">Confirm Password</label>
+            <div style="position:relative;">
+              <input class="form-input"
+                     id="confirm_password"
+                     name="confirm_password"
+                     type="password"
+                     autocomplete="new-password"
+                     style="padding-right:52px;"
+                     required>
+              <button type="button"
+                      onclick="togglePw('confirm_password', this)"
+                      style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
+                             background:none; border:none; color:#8b949e; font-size:11px;
+                             cursor:pointer; padding:2px 4px; font-family:inherit;">Show</button>
+            </div>
+          </div>
+          {% endif %}
+
+          <div class="form-actions" style="margin-top:20px">
+            <button class="btn-primary" type="submit">
+              {% if first_run %}Create account →{% else %}Sign in →{% endif %}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Lockout panel — shown by JS when retry_after_seconds > 0 -->
+      <div id="lockout-panel"
+           data-retry="{{ retry_after_seconds }}"
+           style="display:none; text-align:center; padding:12px 0 4px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#8b949e" stroke-width="1.5"
+             stroke-linecap="round" stroke-linejoin="round"
+             style="width:36px;height:36px;margin:0 auto 16px;display:block">
+          <rect x="3" y="11" width="18" height="11" rx="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <h3 style="color:#e6edf3;font-size:16px;font-weight:600;margin-bottom:8px">
+          Too many login attempts
+        </h3>
+        <p style="color:#8b949e;font-size:13px;margin-bottom:16px">
+          Please wait before trying again.
+        </p>
+        <p style="color:#8b949e;font-size:13px">
+          Try again in <span id="countdown-timer"
+                              style="color:#e6edf3;font-weight:600;font-variant-numeric:tabular-nums">
+            …
+          </span>
+        </p>
+      </div>
 
     </div>
   </div>
+
   {% if first_run %}
   <script>
     function togglePw(fieldId, btn) {
@@ -99,5 +127,35 @@
     }
   </script>
   {% endif %}
+
+  <script>
+    (function () {
+      var panel   = document.getElementById('lockout-panel');
+      var form    = document.getElementById('login-form');
+      var display = document.getElementById('countdown-timer');
+      var seconds = parseInt(panel.dataset.retry || '0', 10);
+
+      if (seconds > 0) {
+        panel.style.display = '';
+        form.style.display  = 'none';
+
+        function tick() {
+          if (seconds <= 0) {
+            panel.style.display = 'none';
+            form.style.display  = '';
+            var u = document.getElementById('username');
+            if (u) u.focus();
+            return;
+          }
+          var m = Math.floor(seconds / 60);
+          var s = seconds % 60;
+          display.textContent = m + ':' + String(s).padStart(2, '0');
+          seconds--;
+          setTimeout(tick, 1000);
+        }
+        tick();
+      }
+    })();
+  </script>
 </body>
 </html>

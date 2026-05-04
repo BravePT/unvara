@@ -98,6 +98,17 @@ async def dashboard_fragment(request: Request) -> HTMLResponse:
     )
 
 
+@router.get("/api/dashboard/nodes", response_class=HTMLResponse)
+async def dashboard_nodes_panel(request: Request) -> HTMLResponse:
+    """Compact nodes list: status, name, role, version."""
+    nodes = await _collect_all_nodes()
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard_nodes.html",
+        context={"nodes": nodes},
+    )
+
+
 @router.get("/api/dashboard/stats", response_class=HTMLResponse)
 async def dashboard_stats(request: Request) -> HTMLResponse:
     """Top stat cards: cluster status, nodes online, containers, leader uptime, version."""
