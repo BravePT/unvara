@@ -5,7 +5,7 @@
     <span class="status-dot {% if node.status == 'alive' %}alive{% else %}unreachable{% endif %}"></span>
     <a href="/nodes/{{ node.name }}" class="dash-list-name">{{ node.name }}</a>
     <span class="dash-list-node">{{ node.role }}</span>
-    <span class="dash-list-status">v{{ node.version or '?' }}</span>
+    <span class="dash-list-status">{{ node.version if node.version and node.version != 'unknown' else '?' }}</span>
   </div>
   {% endfor %}
 </div>

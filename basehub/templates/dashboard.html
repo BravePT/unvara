@@ -20,10 +20,10 @@
 <!-- Section 2: Two-column middle -->
 <div class="dash-middle">
 
-  <!-- Left: node cards + leader metrics -->
+  <!-- Left: node list -->
   <div class="dash-col-left">
 
-    <div class="dash-panel" style="margin-bottom:20px">
+    <div class="dash-panel">
       <div class="dash-panel-header">
         <p class="section-label" style="margin-bottom:0">Nodes</p>
         <a href="/nodes" class="dash-panel-link">View all →</a>
@@ -33,16 +33,6 @@
            hx-trigger="load, every 30s"
            hx-swap="innerHTML">
         <p class="dash-list-empty">Loading…</p>
-      </div>
-    </div>
-
-    <p class="section-label" style="margin-top:24px">BaseHub Metrics</p>
-    <div id="dash-leader-metrics"
-         hx-get="/api/dashboard/leader-metrics"
-         hx-trigger="load, every 15s"
-         hx-swap="innerHTML">
-      <div class="dash-metric-cards">
-        <div class="dash-metric-card"><div class="card-label">Loading…</div></div>
       </div>
     </div>
 
@@ -89,6 +79,10 @@
   <span><span id="dash-clock"></span> UTC</span>
   <span>WireGuard · <span class="dash-bar-ok">Active</span></span>
   <span>Internet · <span class="dash-bar-ok">Connected</span></span>
+  <span id="dash-bar-metrics"
+        hx-get="/api/dashboard/leader-metrics-bar"
+        hx-trigger="load, every 15s"
+        hx-swap="innerHTML">CPU — · RAM — · Disk —</span>
 </div>
 
 <script>

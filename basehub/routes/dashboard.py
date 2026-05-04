@@ -151,6 +151,16 @@ async def dashboard_leader_metrics(request: Request) -> HTMLResponse:
     )
 
 
+@router.get("/api/dashboard/leader-metrics-bar", response_class=HTMLResponse)
+async def dashboard_leader_metrics_bar(request: Request) -> HTMLResponse:
+    """Compact metrics for the status bar: CPU X% · RAM X% · Disk X%."""
+    info = _collect_node_info()
+    cpu  = round(info.cpu_percent, 1)
+    ram  = round(info.ram.percent, 1)
+    disk = round(info.disk.percent, 1)
+    return HTMLResponse(f"CPU {cpu}% · RAM {ram}% · Disk {disk}%")
+
+
 @router.get("/api/dashboard/containers", response_class=HTMLResponse)
 async def dashboard_containers_panel(request: Request) -> HTMLResponse:
     """Up to 8 containers aggregated from all compute nodes."""
