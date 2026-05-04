@@ -351,15 +351,18 @@ async def node_detail(request: Request, node_name: str) -> HTMLResponse:
     except Exception:
         pass
 
+    runbook_count = database.get_runbook_count_for_node(node_name)
+
     return templates.TemplateResponse(
         request=request,
         name="node_detail.html",
         context={
-            "node":      node,
-            "live":      live,
-            "reachable": reachable,
-            "job_id":    job_id,
-            "session":   getattr(request.state, "session_user", {}),
+            "node":          node,
+            "live":          live,
+            "reachable":     reachable,
+            "job_id":        job_id,
+            "runbook_count": runbook_count,
+            "session":       getattr(request.state, "session_user", {}),
         },
     )
 

@@ -1654,3 +1654,17 @@ def delete_runbook_job(job_id: int) -> None:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM runbook_jobs WHERE id = %s", (job_id,))
         conn.commit()
+
+
+def get_runbook_count_for_node(node_name: str) -> int:
+    """Count of all runbook_jobs for a given node."""
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM runbook_jobs WHERE target_node = %s",
+                    (node_name,),
+                )
+                return cur.fetchone()[0]
+    except Exception:
+        return 0

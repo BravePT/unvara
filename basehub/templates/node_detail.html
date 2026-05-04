@@ -112,6 +112,12 @@ function setActiveTab(btn) {
           <td class="detail-key">IP Address</td>
           <td class="ip">{{ node.ip }}</td>
         </tr>
+        {% if node.wg_ip %}
+        <tr>
+          <td class="detail-key">WireGuard IP</td>
+          <td class="ip">{{ node.wg_ip }}</td>
+        </tr>
+        {% endif %}
         {% if reachable and live and live.version and live.version != "unknown" %}
         <tr>
           <td class="detail-key">Version</td>
@@ -153,7 +159,23 @@ function setActiveTab(btn) {
             {% endif %}
           </td>
         </tr>
+        <tr>
+          <td class="detail-key">Containers</td>
+          <td>
+            <span style="color:#c9d1d9;">{{ live.container_count }} running</span>
+            <a href="/containers" style="color:#58a6ff; font-size:11px; margin-left:10px;">View →</a>
+          </td>
+        </tr>
         {% endif %}
+        <tr>
+          <td class="detail-key">Runbooks</td>
+          <td>
+            <span style="color:#c9d1d9;">{{ runbook_count }} job{{ 's' if runbook_count != 1 else '' }} run</span>
+            {% if session.r == "admin" %}
+            <a href="/runbooks" style="color:#58a6ff; font-size:11px; margin-left:10px;">View →</a>
+            {% endif %}
+          </td>
+        </tr>
         <tr>
           <td class="detail-key">Registered</td>
           <td style="color:#8b949e;">{{ node.registered_at }}</td>
@@ -176,20 +198,45 @@ function setActiveTab(btn) {
       </tbody>
     </table>
   </div>
+
+  <!-- action bar -->
+  {% if session.r == "admin" and reachable %}
+  <div style="margin-top:14px;">
+    <a href="/runbooks?node={{ node.name }}" class="btn-sm" style="text-decoration:none;">
+      ▶ Run Runbook on this node
+    </a>
+  </div>
+  {% endif %}
 </div>
 
-<!-- ── diagnostics ─────────────────────────────────────────────── -->
+<!-- ── diagnostics (collapsible) ───────────────────────────────── -->
 
 {% if reachable %}
 <div class="section">
-  <p class="section-label">Diagnostics</p>
-  <div id="diagnostics-panel"
+  <button id="diag-toggle-btn"
+          type="button"
+          onclick="toggleDiag()"
+          class="btn-refresh"
+          style="text-align:left;">
+    ▶ Diagnostics
+  </button>
+  <div id="diag-content"
+       style="display:none; margin-top:12px;"
        hx-get="/nodes/{{ node.name }}/diagnostics"
-       hx-trigger="load, every 10s"
+       hx-trigger="revealed"
        hx-swap="innerHTML">
     <p style="color:#8b949e; font-size:13px;">Loading…</p>
   </div>
 </div>
+<script>
+function toggleDiag() {
+  var content = document.getElementById('diag-content');
+  var btn = document.getElementById('diag-toggle-btn');
+  var visible = content.style.display !== 'none';
+  content.style.display = visible ? 'none' : '';
+  btn.textContent = visible ? '▶ Diagnostics' : '▼ Diagnostics';
+}
+</script>
 {% endif %}
 
 {% if not reachable %}
