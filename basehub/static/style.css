@@ -1565,6 +1565,26 @@ body {
   color: #3fb950;
 }
 
+.dash-leader-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #d29922;
+  background: #2a1f00;
+  border: 1px solid #5a3e00;
+  border-radius: 3px;
+  padding: 1px 4px;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.dash-list-cpu {
+  font-size: 11px;
+  color: #3fb950;
+  font-family: 'Courier New', monospace;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 /* ── container logs ─────────────────────────────────────────────── */
 
 .container-logs {

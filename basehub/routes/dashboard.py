@@ -100,8 +100,11 @@ async def dashboard_fragment(request: Request) -> HTMLResponse:
 
 @router.get("/api/dashboard/nodes", response_class=HTMLResponse)
 async def dashboard_nodes_panel(request: Request) -> HTMLResponse:
-    """Compact nodes list: status, name, role, version."""
+    """Compact nodes list: status, name, role, version, leader badge, CPU."""
     nodes = await _collect_all_nodes()
+    db_map = {n["name"]: n for n in database.get_nodes()}
+    for node in nodes:
+        node["is_leader"] = bool(db_map.get(node["name"], {}).get("is_leader", False))
     return templates.TemplateResponse(
         request=request,
         name="dashboard_nodes.html",
@@ -158,7 +161,11 @@ async def dashboard_leader_metrics_bar(request: Request) -> HTMLResponse:
     cpu  = round(info.cpu_percent, 1)
     ram  = round(info.ram.percent, 1)
     disk = round(info.disk.percent, 1)
-    return HTMLResponse(f"CPU {cpu}% · RAM {ram}% · Disk {disk}%")
+    return HTMLResponse(
+        f'CPU <span class="dash-bar-ok">{cpu}%</span> · '
+        f'RAM <span class="dash-bar-ok">{ram}%</span> · '
+        f'Disk <span class="dash-bar-ok">{disk}%</span>'
+    )
 
 
 @router.get("/api/dashboard/containers", response_class=HTMLResponse)
