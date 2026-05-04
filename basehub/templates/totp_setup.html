@@ -10,40 +10,33 @@
   <div class="form-card">
 
     <p style="margin:0 0 20px; font-size:14px; color:#8b949e; line-height:1.6;">
-      Open your authenticator app (Google Authenticator, Authy, or similar)
-      and add a new account manually using the key below.
+      Scan the QR code with your authenticator app (Google Authenticator, Authy, or similar),
+      or add the secret key manually.
     </p>
 
-    <div style="margin-bottom:20px;">
-      <div class="form-label" style="margin-bottom:8px;">Secret key</div>
-      <div style="display:flex; align-items:center; gap:10px;">
-        <code id="secret-key"
-              style="flex:1; background:#161b22; border:1px solid #30363d; border-radius:6px;
-                     padding:10px 14px; font-size:15px; letter-spacing:.12em; color:#e6edf3;
-                     font-family:monospace; user-select:all;">{{ grouped_secret }}</code>
-        <button type="button"
-                onclick="copyText('secret-key', this)"
-                class="btn-secondary"
-                style="white-space:nowrap; font-size:12px; padding:6px 12px;">Copy</button>
-      </div>
-      <p class="form-hint" style="margin-top:6px;">
-        Account: your username &nbsp;·&nbsp; Type: Time-based (TOTP) &nbsp;·&nbsp; Digits: 6
-      </p>
+    <div style="text-align:center; margin-bottom:20px;">
+      <img src="data:image/png;base64,{{ qr_b64 }}"
+           alt="QR code — scan with your authenticator app"
+           style="width:200px; height:200px; border-radius:8px; border:1px solid #30363d;">
+      <p class="form-hint" style="margin-top:8px;">Scan with your authenticator app</p>
     </div>
 
     <details style="margin-bottom:20px;">
-      <summary style="font-size:12px; color:#8b949e; cursor:pointer; user-select:none;">
-        Show setup URI (for apps that support manual import)
+      <summary style="font-size:12px; color:#8b949e; cursor:pointer; user-select:none; padding:4px 0;">
+        Can't scan? Enter the key manually
       </summary>
-      <div style="margin-top:10px; display:flex; align-items:flex-start; gap:10px;">
-        <code id="setup-uri"
-              style="flex:1; background:#161b22; border:1px solid #30363d; border-radius:6px;
-                     padding:8px 12px; font-size:11px; color:#8b949e; word-break:break-all;
-                     font-family:monospace;">{{ uri }}</code>
-        <button type="button"
-                onclick="copyText('setup-uri', this)"
-                class="btn-secondary"
-                style="white-space:nowrap; font-size:12px; padding:6px 12px; flex-shrink:0;">Copy</button>
+      <div style="margin-top:12px;">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+          <code id="secret-key"
+                style="flex:1; background:#161b22; border:1px solid #30363d; border-radius:6px;
+                       padding:10px 14px; font-size:14px; letter-spacing:.12em; color:#e6edf3;
+                       font-family:monospace; user-select:all;">{{ grouped_secret }}</code>
+          <button type="button"
+                  onclick="copyText('secret-key', this)"
+                  class="btn-secondary"
+                  style="white-space:nowrap; font-size:12px; padding:6px 12px;">Copy</button>
+        </div>
+        <p class="form-hint">Type: Time-based (TOTP) &nbsp;·&nbsp; Digits: 6 &nbsp;·&nbsp; Period: 30s</p>
       </div>
     </details>
 

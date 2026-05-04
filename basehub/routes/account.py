@@ -1,6 +1,8 @@
 """Account settings — change own password, manage 2FA."""
 
 import asyncio
+import base64
+import io
 import json
 import logging
 import secrets
@@ -9,6 +11,7 @@ import time as _time
 
 import bcrypt
 import pyotp
+import segno
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -118,6 +121,10 @@ async def totp_setup(request: Request, error: str = "") -> HTMLResponse:
     uri = pyotp.TOTP(secret).provisioning_uri(name=username, issuer_name="Unvara")
     setup_token = _get_setup_signer().dumps({"u": username, "s": secret})
     error_msg = "Invalid code — check your authenticator and try again." if error else ""
+    buf = io.BytesIO()
+    segno.make_qr(uri).save(buf, kind="png", scale=6, border=2,
+                            dark="#e6edf3", light="#0d1117")
+    qr_b64 = base64.b64encode(buf.getvalue()).decode()
     return templates.TemplateResponse(
         request=request,
         name="totp_setup.html",
@@ -127,6 +134,7 @@ async def totp_setup(request: Request, error: str = "") -> HTMLResponse:
             "uri": uri,
             "setup_token": setup_token,
             "error": error_msg,
+            "qr_b64": qr_b64,
         },
     )
 

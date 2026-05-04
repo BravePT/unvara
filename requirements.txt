@@ -1,5 +1,6 @@
 ansible>=9,<10
 pyotp>=2.9
+segno>=1.6
 bcrypt==4.2.1
 cryptography>=42
 fastapi==0.135.3
