@@ -1,0 +1,15 @@
+{% if containers %}
+<div class="dash-list">
+  {% for c in containers %}
+  <div class="dash-list-row">
+    <a href="/containers/{{ c.node }}/{{ c.name }}" class="dash-list-name">{{ c.name }}</a>
+    <span class="dash-list-node">{{ c.node }}</span>
+    <span class="dash-list-status {% if 'Up' in c.status %}dash-list-status--up{% endif %}">
+      {{ c.status | truncate(22, killwords=True, end='…') }}
+    </span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="dash-list-empty">No containers running.</p>
+{% endif %}

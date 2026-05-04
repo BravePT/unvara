@@ -1183,6 +1183,12 @@ def get_audit_log(
     return rows, total
 
 
+def get_recent_audit_entries(limit: int = 8) -> list[dict]:
+    """Return the most recent audit log entries, newest first."""
+    rows, _ = get_audit_log(limit=limit)
+    return rows
+
+
 # ── ssh keys ───────────────────────────────────────────────────────────────────
 
 def _compute_ssh_fingerprint(public_key: str) -> str:

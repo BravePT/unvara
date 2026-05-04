@@ -1,0 +1,30 @@
+<div class="dash-metric-cards">
+
+  <div class="dash-metric-card">
+    <div class="card-label">CPU</div>
+    <div class="dash-metric-value">{{ cpu }}%</div>
+    <div class="progress" style="margin-top:8px">
+      <div class="progress-fill {% if cpu > 80 %}crit{% elif cpu > 60 %}warn{% endif %}"
+           style="width:{{ cpu | min(100) }}%"></div>
+    </div>
+  </div>
+
+  <div class="dash-metric-card">
+    <div class="card-label">RAM</div>
+    <div class="dash-metric-value">{{ ram }}%</div>
+    <div class="progress" style="margin-top:8px">
+      <div class="progress-fill {% if ram > 80 %}crit{% elif ram > 60 %}warn{% endif %}"
+           style="width:{{ ram | min(100) }}%"></div>
+    </div>
+  </div>
+
+  <div class="dash-metric-card">
+    <div class="card-label">Disk</div>
+    <div class="dash-metric-value">{{ disk }}%</div>
+    <div class="progress" style="margin-top:8px">
+      <div class="progress-fill {% if disk > 80 %}crit{% elif disk > 60 %}warn{% endif %}"
+           style="width:{{ disk | min(100) }}%"></div>
+    </div>
+  </div>
+
+</div>

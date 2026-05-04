@@ -1,0 +1,31 @@
+<div class="dash-stat-cards">
+
+  <div class="dash-stat-card">
+    <div class="card-label">Cluster Status</div>
+    <div class="dash-stat-value">
+      <span class="dash-status-dot dash-status-dot--{{ cluster_status[0] }}"></span>
+      {{ cluster_status[1] }}
+    </div>
+  </div>
+
+  <div class="dash-stat-card">
+    <div class="card-label">Nodes Online</div>
+    <div class="dash-stat-value">{{ online }} <span class="dash-stat-sub">/ {{ total }}</span></div>
+  </div>
+
+  <div class="dash-stat-card">
+    <div class="card-label">Containers Running</div>
+    <div class="dash-stat-value">{{ containers }}</div>
+  </div>
+
+  <div class="dash-stat-card">
+    <div class="card-label">Leader Uptime</div>
+    <div class="dash-stat-value dash-stat-value--sm">{{ uptime }}</div>
+  </div>
+
+  <div class="dash-stat-card">
+    <div class="card-label">Version</div>
+    <div class="dash-stat-value dash-stat-value--sm">v{{ version }}</div>
+  </div>
+
+</div>

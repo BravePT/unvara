@@ -23,7 +23,6 @@
       <div class="sidebar-logo">
         <img src="/static/logo.png" alt="Unvara" class="sidebar-logo-img"
              onerror="this.style.display='none'">
-        <span class="version">v{{ version }}</span>
       </div>
 
       <!-- Main nav -->
@@ -121,11 +120,9 @@
           <a href="/settings/ssh-keys" class="dropdown-item">SSH Keys</a>
           {% if request.state.session_user.r == 'admin' %}
           <a href="/settings/users" class="dropdown-item">Users</a>
-          {% endif %}
-          <a href="/settings/sessions" class="dropdown-item">Sessions</a>
-          {% if request.state.session_user.r == 'admin' %}
           <a href="/settings/https" class="dropdown-item">HTTPS</a>
           {% endif %}
+          <a href="/settings/sessions" class="dropdown-item">Sessions</a>
           <div class="dropdown-divider"></div>
           <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="{{ csrf_token(request) }}">

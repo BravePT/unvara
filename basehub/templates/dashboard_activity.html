@@ -1,0 +1,13 @@
+{% if rows %}
+<div class="dash-list">
+  {% for row in rows %}
+  <div class="dash-list-row">
+    <span class="dash-activity-time">{{ row.rel_time }}</span>
+    <span class="audit-action {% if not row.success %}fail{% endif %}">{{ row.action }}</span>
+    <span class="dash-activity-actor">{{ row.actor }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="dash-list-empty">No recent activity.</p>
+{% endif %}

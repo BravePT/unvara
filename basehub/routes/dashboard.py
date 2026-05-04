@@ -1,13 +1,33 @@
 """Dashboard + first-run setup."""
 
+import asyncio
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from core import database
-from config import _SSH_KEY_PATTERN, _load_config, _save_config
-from hmac_mw import _request_ip
-from node_info import _collect_all_nodes, _get_node_stubs, _has_ssh_key
+from config import BASEHUB_PORT, _SSH_KEY_PATTERN, _load_config, _save_config
+from hmac_mw import _request_ip, _sign_request
+from node_info import _async_client, _collect_all_nodes, _collect_node_info, _get_node_stubs, _has_ssh_key
 from templating import templates
+
+
+def _rel_time(ts) -> str:
+    """Return a human-readable relative time string from a datetime or None."""
+    if ts is None:
+        return "—"
+    now = datetime.now(timezone.utc)
+    if hasattr(ts, "tzinfo") and ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    diff = int((now - ts).total_seconds())
+    if diff < 60:
+        return "just now"
+    if diff < 3600:
+        return f"{diff // 60}m ago"
+    if diff < 86400:
+        return f"{diff // 3600}h ago"
+    return f"{diff // 86400}d ago"
 
 
 router = APIRouter()
@@ -75,4 +95,96 @@ async def dashboard_fragment(request: Request) -> HTMLResponse:
         request=request,
         name="dashboard_fragment.html",
         context={"nodes": nodes, "current_version": _load_version()},
+    )
+
+
+@router.get("/api/dashboard/stats", response_class=HTMLResponse)
+async def dashboard_stats(request: Request) -> HTMLResponse:
+    """Top stat cards: cluster status, nodes online, containers, leader uptime, version."""
+    nodes = await _collect_all_nodes()
+    total = len(nodes)
+    online = sum(1 for n in nodes if n["status"] == "alive")
+    containers = sum(n.get("container_count", 0) for n in nodes)
+    local = next((n for n in nodes if n.get("is_local")), {})
+    if total == 0 or online == 0:
+        cluster_status = ("critical", "Critical")
+    elif online < total:
+        cluster_status = ("degraded", "Degraded")
+    else:
+        cluster_status = ("ok", "Operational")
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard_stats.html",
+        context={
+            "cluster_status": cluster_status,
+            "online": online,
+            "total": total,
+            "containers": containers,
+            "uptime": local.get("uptime", "—"),
+        },
+    )
+
+
+@router.get("/api/dashboard/leader-metrics", response_class=HTMLResponse)
+async def dashboard_leader_metrics(request: Request) -> HTMLResponse:
+    """Three metric cards for the local (leader) node: CPU, RAM, Disk."""
+    info = _collect_node_info()
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard_leader_metrics.html",
+        context={
+            "cpu":  round(info.cpu_percent, 1),
+            "ram":  round(info.ram.percent, 1),
+            "disk": round(info.disk.percent, 1),
+        },
+    )
+
+
+@router.get("/api/dashboard/containers", response_class=HTMLResponse)
+async def dashboard_containers_panel(request: Request) -> HTMLResponse:
+    """Up to 8 containers aggregated from all compute nodes."""
+    compute = [
+        n for n in database.get_nodes()
+        if n.get("role") == "compute" and not n.get("is_leader")
+    ]
+
+    async def _fetch(node: dict) -> list[dict]:
+        fetch_ip = node.get("wg_ip") or node.get("ip", "")
+        if not fetch_ip:
+            return []
+        try:
+            headers = _sign_request("GET", "/api/containers")
+            async with _async_client(fetch_ip, 4.0) as client:
+                resp = await client.get(
+                    f"http://{fetch_ip}:{BASEHUB_PORT}/api/containers",
+                    headers=headers,
+                )
+                if resp.status_code == 200:
+                    return [
+                        {"node": node["name"], **c}
+                        for c in resp.json().get("containers", [])
+                    ]
+        except Exception:
+            pass
+        return []
+
+    results = await asyncio.gather(*[_fetch(n) for n in compute])
+    all_containers = [c for sub in results for c in sub][:8]
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard_containers.html",
+        context={"containers": all_containers},
+    )
+
+
+@router.get("/api/dashboard/activity", response_class=HTMLResponse)
+async def dashboard_activity(request: Request) -> HTMLResponse:
+    """Last 8 audit log entries as an HTML fragment."""
+    rows = database.get_recent_audit_entries(8)
+    for row in rows:
+        row["rel_time"] = _rel_time(row.get("timestamp"))
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard_activity.html",
+        context={"rows": rows},
     )

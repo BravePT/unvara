@@ -1,41 +1,113 @@
 {% extends "base.html" %}
-{% set active = "dashboard" %}
 
 {% block content %}
 
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Dashboard</h1>
-    <p class="page-subtitle">All cluster nodes</p>
-  </div>
-  {% if request.state.session_user %}
-  <span style="font-size:13px; color:#8b949e;">{{ request.state.session_user.u }}</span>
-  {% endif %}
+<div class="page-header" style="margin-bottom:20px">
+  <h1 class="page-title">Dashboard</h1>
+  <p class="page-subtitle">{{ nodes|length }} node{{ 's' if nodes|length != 1 else '' }} registered</p>
 </div>
 
-{% if nodes %}
-<div class="node-grid">
-  {% for node in nodes %}
-  <div class="node-card"
-       hx-get="/nodes/{{ node.name }}/card"
-       hx-trigger="load"
-       hx-swap="outerHTML">
-    <div class="node-card-header">
-      <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-        <span class="status-dot" style="background:#30363d;"></span>
-        <span class="node-card-name">{{ node.name }}</span>
-        {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
-      </div>
-      <span class="role-badge">{{ node.role }}</span>
-    </div>
-    <div class="node-card-metrics" style="color:#484f58; font-size:12px;">
-      <span class="node-card-loading">Loading…</span>
-    </div>
+<!-- Section 1: Stat cards -->
+<div id="dash-stats"
+     hx-get="/api/dashboard/stats"
+     hx-trigger="load, every 30s"
+     hx-swap="innerHTML">
+  <div class="dash-stat-cards">
+    <div class="dash-stat-card"><div class="card-label">Loading…</div></div>
   </div>
-  {% endfor %}
 </div>
-{% else %}
-<p class="empty">No nodes found.</p>
-{% endif %}
+
+<!-- Section 2: Two-column middle -->
+<div class="dash-middle">
+
+  <!-- Left: node cards + leader metrics -->
+  <div class="dash-col-left">
+
+    <p class="section-label">Nodes</p>
+    {% if nodes %}
+    <div class="node-grid">
+      {% for node in nodes %}
+      <div hx-get="/nodes/{{ node.name }}/card"
+           hx-trigger="load"
+           hx-swap="outerHTML">
+        <div class="node-card">
+          <div class="node-card-header">
+            <span class="status-dot" style="background:#30363d;"></span>
+            <span class="node-card-name">{{ node.name }}</span>
+            <span class="role-badge">{{ node.role }}</span>
+          </div>
+          <div class="node-card-metrics" style="color:#484f58;font-size:12px;">Loading…</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">No nodes found.</p>
+    {% endif %}
+
+    <p class="section-label" style="margin-top:24px">BaseHub Metrics</p>
+    <div id="dash-leader-metrics"
+         hx-get="/api/dashboard/leader-metrics"
+         hx-trigger="load, every 15s"
+         hx-swap="innerHTML">
+      <div class="dash-metric-cards">
+        <div class="dash-metric-card"><div class="card-label">Loading…</div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right: containers + activity -->
+  <div class="dash-col-right">
+
+    <div class="dash-panel">
+      <div class="dash-panel-header">
+        <p class="section-label" style="margin-bottom:0">Containers</p>
+        <a href="/containers" class="dash-panel-link">View all →</a>
+      </div>
+      <div id="dash-containers"
+           hx-get="/api/dashboard/containers"
+           hx-trigger="load, every 30s"
+           hx-swap="innerHTML">
+        <p class="dash-list-empty">Loading…</p>
+      </div>
+    </div>
+
+    <div class="dash-panel" style="margin-top:20px">
+      <div class="dash-panel-header">
+        <p class="section-label" style="margin-bottom:0">Recent Activity</p>
+        <a href="/audit" class="dash-panel-link">View all →</a>
+      </div>
+      <div id="dash-activity"
+           hx-get="/api/dashboard/activity"
+           hx-trigger="load, every 30s"
+           hx-swap="innerHTML">
+        <p class="dash-list-empty">Loading…</p>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- Section 3: Bottom status bar -->
+<div class="dash-statusbar">
+  <span><span id="dash-clock"></span> UTC</span>
+  <span>WireGuard · <span class="dash-bar-ok">Active</span></span>
+  <span>Internet · <span class="dash-bar-ok">Connected</span></span>
+  <span>v{{ version }}</span>
+</div>
+
+<script>
+(function tick() {
+  var d = new Date();
+  var h = String(d.getUTCHours()).padStart(2,'0');
+  var m = String(d.getUTCMinutes()).padStart(2,'0');
+  var s = String(d.getUTCSeconds()).padStart(2,'0');
+  var el = document.getElementById('dash-clock');
+  if (el) el.textContent = h + ':' + m + ':' + s;
+  setTimeout(tick, 1000);
+})();
+</script>
 
 {% endblock %}
