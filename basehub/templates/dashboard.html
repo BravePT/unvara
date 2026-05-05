@@ -45,7 +45,7 @@
       <div class="dash-panel-header">
         <div>
           <p class="section-label" style="margin-bottom:2px">Containers</p>
-          <p style="font-size:11px;color:#484f58;margin:0">Running workloads across compute nodes</p>
+          <p style="font-size:11px;color:var(--text3);margin:0">Running workloads across compute nodes</p>
         </div>
         <a href="/containers" class="dash-panel-link">View all →</a>
       </div>
@@ -74,27 +74,5 @@
 
 </div>
 
-<!-- Section 3: Bottom status bar -->
-<div class="dash-statusbar">
-  <span><span id="dash-clock" class="dash-bar-ok"></span> UTC</span>
-  <span>WireGuard · <span class="dash-bar-ok">Active</span></span>
-  <span>Internet · <span class="dash-bar-ok">Connected</span></span>
-  <span id="dash-bar-metrics"
-        hx-get="/api/dashboard/leader-metrics-bar"
-        hx-trigger="load, every 15s"
-        hx-swap="innerHTML">CPU — · RAM — · Disk —</span>
-</div>
-
-<script>
-(function tick() {
-  var d = new Date();
-  var h = String(d.getUTCHours()).padStart(2,'0');
-  var m = String(d.getUTCMinutes()).padStart(2,'0');
-  var s = String(d.getUTCSeconds()).padStart(2,'0');
-  var el = document.getElementById('dash-clock');
-  if (el) el.textContent = h + ':' + m + ':' + s;
-  setTimeout(tick, 1000);
-})();
-</script>
 
 {% endblock %}

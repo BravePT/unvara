@@ -3,7 +3,7 @@
 
 <div class="page-header">
   <div style="display:flex; align-items:center; gap:12px;">
-    <a href="/runbooks" style="color:#58a6ff; font-size:13px; text-decoration:none;">&#8592; Runbooks</a>
+    <a href="/runbooks" style="color:var(--teal2); font-size:13px; text-decoration:none;">&#8592; Runbooks</a>
     <div class="page-title">Job #{{ job.id }}</div>
   </div>
   <div style="display:flex; align-items:center; gap:16px;">
@@ -14,8 +14,8 @@
           hx-swap="innerHTML"
           onsubmit="return confirm('Delete job #{{ job.id }}? This cannot be undone.')">
       <button type="submit"
-              style="background:none; border:1px solid #f85149; border-radius:6px;
-                     color:#f85149; font-size:12px; padding:4px 10px; cursor:pointer;">
+              style="background:none; border:1px solid var(--red); border-radius:6px;
+                     color:var(--red); font-size:12px; padding:4px 10px; cursor:pointer;">
         Delete
       </button>
     </form>
@@ -30,51 +30,51 @@
   <table class="cluster-table" style="max-width:560px;">
     <tbody>
       <tr>
-        <td style="color:#8b949e; font-size:12px; width:120px;">Target node</td>
-        <td style="color:#c9d1d9; font-family:'Courier New',monospace; font-size:13px;">{{ job.target_node }}</td>
+        <td style="color:var(--text2); font-size:12px; width:120px;">Target node</td>
+        <td style="color:var(--text); font-family:'Courier New',monospace; font-size:13px;">{{ job.target_node }}</td>
       </tr>
       <tr>
-        <td style="color:#8b949e; font-size:12px;">Status</td>
+        <td style="color:var(--text2); font-size:12px;">Status</td>
         <td>
           {% if job.status == 'success' %}
-          <span style="color:#3fb950; font-weight:600;">&#10003; success</span>
+          <span style="color:var(--teal2); font-weight:600;">&#10003; success</span>
           {% elif job.status == 'failed' %}
-          <span style="color:#f85149; font-weight:600;">&#10007; failed (exit {{ job.exit_code }})</span>
+          <span style="color:var(--red); font-weight:600;">&#10007; failed (exit {{ job.exit_code }})</span>
           {% elif job.status == 'running' %}
-          <span style="color:#d29922;">&#x27F3; running…</span>
+          <span style="color:var(--amber);">&#x27F3; running…</span>
           {% else %}
-          <span style="color:#8b949e;">pending</span>
+          <span style="color:var(--text2);">pending</span>
           {% endif %}
         </td>
       </tr>
       <tr>
-        <td style="color:#8b949e; font-size:12px;">Created</td>
-        <td style="color:#8b949e; font-size:12px;">{{ job.created_at_fmt }}</td>
+        <td style="color:var(--text2); font-size:12px;">Created</td>
+        <td style="color:var(--text2); font-size:12px;">{{ job.created_at_fmt }}</td>
       </tr>
       <tr>
-        <td style="color:#8b949e; font-size:12px;">Started</td>
-        <td style="color:#8b949e; font-size:12px;">{{ job.started_at_fmt }}</td>
+        <td style="color:var(--text2); font-size:12px;">Started</td>
+        <td style="color:var(--text2); font-size:12px;">{{ job.started_at_fmt }}</td>
       </tr>
       <tr>
-        <td style="color:#8b949e; font-size:12px;">Finished</td>
-        <td style="color:#8b949e; font-size:12px;">{{ job.finished_at_fmt }}</td>
+        <td style="color:var(--text2); font-size:12px;">Finished</td>
+        <td style="color:var(--text2); font-size:12px;">{{ job.finished_at_fmt }}</td>
       </tr>
       {% if job.secrets_used %}
       <tr>
-        <td style="color:#8b949e; font-size:12px;">Secrets</td>
-        <td style="color:#8b949e; font-size:12px;">
+        <td style="color:var(--text2); font-size:12px;">Secrets</td>
+        <td style="color:var(--text2); font-size:12px;">
           {% for s in job.secrets_used %}
-          <code style="color:#79c0ff; margin-right:8px;">{{ s }}</code>
+          <code style="color:var(--teal2); margin-right:8px;">{{ s }}</code>
           {% endfor %}
         </td>
       </tr>
       {% endif %}
       {% if job.variables %}
       <tr>
-        <td style="color:#8b949e; font-size:12px;">Variables</td>
-        <td style="color:#8b949e; font-size:12px;">
+        <td style="color:var(--text2); font-size:12px;">Variables</td>
+        <td style="color:var(--text2); font-size:12px;">
           {% for v in job.variables %}
-          <code style="color:#c9d1d9;">{{ v.key }}</code><span style="color:#6e7681;">=</span><code style="color:#a5d6ff;">{{ v.value }}</code>
+          <code style="color:var(--text);">{{ v.key }}</code><span style="color:var(--text3);">=</span><code style="color:var(--teal2);">{{ v.value }}</code>
           {% if not loop.last %}&nbsp;&nbsp;{% endif %}
           {% endfor %}
         </td>
@@ -94,7 +94,7 @@
        hx-get="/runbooks/{{ job.id }}/tail"
        hx-trigger="every 2s"
        hx-swap="outerHTML">
-    <p style="color:#d29922; font-size:13px;">&#x27F3; Waiting for output…</p>
+    <p style="color:var(--amber); font-size:13px;">&#x27F3; Waiting for output…</p>
   </div>
   {% else %}
   <div id="runbook-tail">
@@ -108,10 +108,10 @@
 <div class="section" style="margin-top:24px;">
   <p class="section-label">
     Playbook Source
-    <span style="color:#6e7681; font-size:11px; margin-left:8px; font-weight:400;">sha256: {{ job.playbook_hash[:16] }}…</span>
+    <span style="color:var(--text3); font-size:11px; margin-left:8px; font-weight:400;">sha256: {{ job.playbook_hash[:16] }}…</span>
   </p>
-  <pre style="background:#0d1117; border:1px solid #30363d; border-radius:6px;
-              padding:16px; color:#c9d1d9; font-family:'Courier New',monospace;
+  <pre style="background:var(--bg); border:1px solid var(--border-solid); border-radius:6px;
+              padding:16px; color:var(--text); font-family:'Courier New',monospace;
               font-size:12px; overflow-x:auto; white-space:pre-wrap; max-height:400px; overflow-y:auto;">{{ job.playbook | e }}</pre>
 </div>
 

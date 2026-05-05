@@ -19,10 +19,10 @@
 
       <div class="form-warn" style="margin-bottom:16px;">
         <strong>Security note:</strong> Never paste private keys or secrets directly into the playbook.
-        Store them in <a href="/settings/secrets" style="color:#d29922;">Secrets</a> and reference
-        the injected path <code style="color:#d29922;">/run/unvara/secrets/&lt;name&gt;</code> instead.
+        Store them in <a href="/settings/secrets" style="color:var(--amber);">Secrets</a> and reference
+        the injected path <code style="color:var(--amber);">/run/unvara/secrets/&lt;name&gt;</code> instead.
         Unvara redacts injected secret values from job output, but avoid printing secret file
-        contents in your playbook — use <code style="color:#d29922;">no_log: true</code> on tasks
+        contents in your playbook — use <code style="color:var(--amber);">no_log: true</code> on tasks
         that handle secrets.
       </div>
 
@@ -41,7 +41,7 @@
             {% endfor %}
           </select>
           {% else %}
-          <p style="color:#f85149; font-size:13px; margin:0;">No compute nodes available.</p>
+          <p style="color:var(--red); font-size:13px; margin:0;">No compute nodes available.</p>
           {% endif %}
         </div>
 
@@ -88,13 +88,13 @@
           <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:4px;">
             {% for s in secrets %}
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer;
-                          padding:6px 10px; background:#161b22; border-radius:6px;
-                          border:1px solid #30363d; font-size:13px; color:#c9d1d9;">
+                          padding:6px 10px; background:var(--bg2); border-radius:6px;
+                          border:1px solid var(--border-solid); font-size:13px; color:var(--text);">
               <input type="checkbox" name="secrets_used" value="{{ s.name }}"
-                     style="accent-color:#79c0ff;">
-              <code style="color:#79c0ff;">{{ s.name }}</code>
+                     style="accent-color:var(--teal2);">
+              <code style="color:var(--teal2);">{{ s.name }}</code>
               {% if s.description %}
-              <span style="color:#6e7681; font-size:11px;">{{ s.description }}</span>
+              <span style="color:var(--text3); font-size:11px;">{{ s.description }}</span>
               {% endif %}
             </label>
             {% endfor %}
@@ -137,22 +137,22 @@
       <tbody>
         {% for j in jobs %}
         <tr>
-          <td style="color:#8b949e; font-size:12px;">{{ j.id }}</td>
-          <td style="color:#c9d1d9; font-family:'Courier New',monospace; font-size:13px;">{{ j.target_node }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ j.id }}</td>
+          <td style="color:var(--text); font-family:'Courier New',monospace; font-size:13px;">{{ j.target_node }}</td>
           <td>
             {% if j.status == 'success' %}
-            <span style="color:#3fb950; font-size:12px; font-weight:600;">&#10003; success</span>
+            <span style="color:var(--teal2); font-size:12px; font-weight:600;">&#10003; success</span>
             {% elif j.status == 'failed' %}
-            <span style="color:#f85149; font-size:12px; font-weight:600;">&#10007; failed</span>
+            <span style="color:var(--red); font-size:12px; font-weight:600;">&#10007; failed</span>
             {% elif j.status == 'running' %}
-            <span style="color:#d29922; font-size:12px;">&#x27F3; running</span>
+            <span style="color:var(--amber); font-size:12px;">&#x27F3; running</span>
             {% else %}
-            <span style="color:#8b949e; font-size:12px;">pending</span>
+            <span style="color:var(--text2); font-size:12px;">pending</span>
             {% endif %}
           </td>
-          <td style="color:#8b949e; font-size:12px;">{{ j.created_by }}</td>
-          <td style="color:#8b949e; font-size:12px;">{{ j.created_at_fmt }}</td>
-          <td style="color:#8b949e; font-size:12px;">
+          <td style="color:var(--text2); font-size:12px;">{{ j.created_by }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ j.created_at_fmt }}</td>
+          <td style="color:var(--text2); font-size:12px;">
             {% if j.started_at and j.finished_at %}
               {% set dur = (j.finished_at - j.started_at).total_seconds() | int %}
               {{ dur }}s
@@ -164,13 +164,13 @@
           </td>
           <td>
             <a href="/runbooks/{{ j.id }}"
-               style="color:#58a6ff; font-size:12px; text-decoration:none;">View</a>
+               style="color:var(--teal2); font-size:12px; text-decoration:none;">View</a>
           </td>
         </tr>
         {% endfor %}
         {% if not jobs %}
         <tr>
-          <td colspan="7" style="color:#8b949e; font-size:13px; text-align:center; padding:24px;">
+          <td colspan="7" style="color:var(--text2); font-size:13px; text-align:center; padding:24px;">
             No runbook jobs yet.
           </td>
         </tr>
@@ -205,7 +205,7 @@ function addVarRow() {
   row.innerHTML =
     '<input type="text" name="var_key_' + _varCount + '" class="form-input" placeholder="key" style="flex:1; min-width:0;">' +
     '<input type="text" name="var_val_' + _varCount + '" class="form-input" placeholder="value" style="flex:2; min-width:0;">' +
-    '<button type="button" onclick="this.parentNode.remove()" style="background:none;border:none;color:#f85149;cursor:pointer;font-size:16px;padding:0 4px;">✕</button>';
+    '<button type="button" onclick="this.parentNode.remove()" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:16px;padding:0 4px;">✕</button>';
   c.appendChild(row);
   _varCount++;
 }

@@ -7,20 +7,20 @@
 </div>
 
 {% if error == 'wrong_password' %}
-<div style="background:#2c1c1c; border:1px solid #803838; border-radius:6px;
-            padding:12px 16px; margin-bottom:20px; max-width:480px; color:#f85149; font-size:14px;">
+<div style="background:rgba(212,64,60,0.08); border:1px solid rgba(212,64,60,0.3); border-radius:6px;
+            padding:12px 16px; margin-bottom:20px; max-width:480px; color:var(--red); font-size:14px;">
   Incorrect password — two-factor authentication was not disabled.
 </div>
 {% elif msg == '2fa_disabled' %}
-<div style="background:#1c2c1c; border:1px solid #388038; border-radius:6px;
-            padding:12px 16px; margin-bottom:20px; max-width:480px; color:#3fb950; font-size:14px;">
+<div style="background:rgba(29,158,117,0.08); border:1px solid rgba(29,158,117,0.3); border-radius:6px;
+            padding:12px 16px; margin-bottom:20px; max-width:480px; color:var(--teal2); font-size:14px;">
   Two-factor authentication has been disabled.
 </div>
 {% endif %}
 
 <div class="section" style="max-width:480px;">
   <div class="form-card">
-    <div style="font-size:14px; font-weight:600; color:#c9d1d9; margin-bottom:16px;">Change password</div>
+    <div style="font-size:14px; font-weight:600; color:var(--text); margin-bottom:16px;">Change password</div>
     <form hx-post="/settings/account"
           hx-target="#account-msg"
           hx-swap="innerHTML">
@@ -58,16 +58,16 @@
 <div class="section" style="max-width:480px; margin-top:24px;">
   <div class="form-card">
     <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
-      <div style="font-size:14px; font-weight:600; color:#c9d1d9;">Two-Factor Authentication</div>
+      <div style="font-size:14px; font-weight:600; color:var(--text);">Two-Factor Authentication</div>
       {% if totp_enabled %}
-      <span style="background:#1c3a1c; color:#3fb950; border:1px solid #388038;
+      <span style="background:rgba(29,158,117,0.12); color:var(--teal2); border:1px solid rgba(29,158,117,0.3);
                    font-size:11px; padding:2px 8px; border-radius:4px; font-weight:600;">Enabled</span>
       {% else %}
-      <span style="background:#21262d; color:#8b949e; border:1px solid #30363d;
+      <span style="background:var(--border-solid); color:var(--text2); border:1px solid var(--border-solid);
                    font-size:11px; padding:2px 8px; border-radius:4px;">Disabled</span>
       {% endif %}
     </div>
-    <p style="margin:0 0 16px; font-size:13px; color:#8b949e; line-height:1.5;">
+    <p style="margin:0 0 16px; font-size:13px; color:var(--text2); line-height:1.5;">
       Require a time-based one-time code from an authenticator app on every login.
     </p>
 
@@ -83,7 +83,7 @@
                type="password" autocomplete="current-password" required>
       </div>
       <button class="btn-secondary" type="submit"
-              style="color:#f85149; border-color:#f85149;">
+              style="color:var(--red); border-color:var(--red);">
         Disable two-factor authentication
       </button>
     </form>

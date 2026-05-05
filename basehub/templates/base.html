@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token(request) }}">
   <title>Unvara — BaseHub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="/static/unvara-favicon.ico">
   <script src="https://unpkg.com/htmx.org@2.0.4" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
   <script>
     document.addEventListener('htmx:configRequest', function(e) {
@@ -21,8 +24,7 @@
 
       <!-- Logo -->
       <div class="sidebar-logo">
-        <img src="/static/logo.png" alt="Unvara" class="sidebar-logo-img"
-             onerror="this.style.display='none'">
+        <img src="/static/unvara_logo.svg" alt="Unvara" class="sidebar-logo-img">
       </div>
 
       <!-- Main nav -->
@@ -143,6 +145,20 @@
 
   </div>
 
+  <!-- Fixed status bar -->
+  <div class="dash-statusbar">
+    <span><span id="dash-clock" class="dash-bar-ok"></span> <span class="sb-label">UTC</span></span>
+    <span class="sb-sep">·</span>
+    <span><span class="sb-label">WireGuard</span> Active</span>
+    <span class="sb-sep">·</span>
+    <span><span class="sb-label">Internet</span> Connected</span>
+    <span class="sb-sep">·</span>
+    <span id="dash-bar-metrics"
+          hx-get="/api/dashboard/leader-metrics-bar"
+          hx-trigger="load, every 15s"
+          hx-swap="innerHTML"><span class="sb-label">CPU</span> — · <span class="sb-label">RAM</span> — · <span class="sb-label">Disk</span> —</span>
+  </div>
+
   <script>
     function toggleUserMenu(e) {
       e.stopPropagation();
@@ -151,6 +167,15 @@
     document.addEventListener('click', function() {
       document.getElementById('userMenu').classList.remove('open');
     });
+    (function tick() {
+      var d = new Date();
+      var h = String(d.getUTCHours()).padStart(2,'0');
+      var m = String(d.getUTCMinutes()).padStart(2,'0');
+      var s = String(d.getUTCSeconds()).padStart(2,'0');
+      var el = document.getElementById('dash-clock');
+      if (el) el.textContent = h + ':' + m + ':' + s;
+      setTimeout(tick, 1000);
+    })();
   </script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-<div class="form-card" style="border-color:#d29922;">
-  <h3 style="margin-top:0; color:#d29922;">Preflight passed with warnings</h3>
+<div class="form-card" style="border-color:var(--amber);">
+  <h3 style="margin-top:0; color:var(--amber);">Preflight passed with warnings</h3>
   <p>
     Onboarding can proceed but the following may cause problems.
     Review and confirm.
@@ -7,17 +7,17 @@
 
   <ul style="list-style:none; padding:0; margin:16px 0;">
     {% for c in checks %}
-    <li style="padding:8px 0; border-bottom:1px solid #21262d;">
+    <li style="padding:8px 0; border-bottom:1px solid var(--border-solid);">
       {% if c.severity == 'warn' %}
-        <span style="color:#d29922;">!</span>
+        <span style="color:var(--amber);">!</span>
       {% elif c.severity == 'fail' %}
-        <span style="color:#f85149;">✗</span>
+        <span style="color:var(--red);">✗</span>
       {% else %}
-        <span style="color:#3fb950;">✓</span>
+        <span style="color:var(--teal2);">✓</span>
       {% endif %}
       <strong>{{ c.name }}</strong> — {{ c.message }}
       {% if c.detail %}
-        <div style="color:#8b949e; font-size:12px; margin-left:20px; margin-top:4px;">
+        <div style="color:var(--text2); font-size:12px; margin-left:20px; margin-top:4px;">
           {{ c.detail }}
         </div>
       {% endif %}
@@ -40,7 +40,7 @@
     </div>
   </form>
 
-  <p style="color:#8b949e; font-size:13px; margin-top:12px;">
+  <p style="color:var(--text2); font-size:13px; margin-top:12px;">
     Target: <code>{{ ip }}</code>
   </p>
 </div>

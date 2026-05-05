@@ -13,13 +13,13 @@
       <tbody>
         {% for n in nodes %}
         <tr>
-          <td class="ip"><a href="/nodes/{{ n.name }}" style="color:#58a6ff; text-decoration:none;">{{ n.name }}</a></td>
+          <td class="ip"><a href="/nodes/{{ n.name }}" style="color:var(--teal2); text-decoration:none;">{{ n.name }}</a></td>
           <td class="ip">{{ n.ip }}</td>
           <td>
             <span class="status-dot {{ n.status }}"></span>
             <span class="status-{{ n.status }}">{{ n.status }}</span>
           </td>
-          <td style="color: #8b949e;">{{ n.role | default("compute") }}</td>
+          <td style="color: var(--text2);">{{ n.role | default("compute") }}</td>
         </tr>
         {% endfor %}
       </tbody>

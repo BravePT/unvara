@@ -4,19 +4,56 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Unvara — Two-Factor Authentication</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="/static/unvara-favicon.ico">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
 </head>
 <body>
-  <div class="setup-wrap">
+  <div class="login-wrap">
+    <div class="login-bg"></div>
 
-    <div class="setup-logo">
-      <span class="logo-hc">UV</span>
-      <span class="logo-text">Unvara</span>
-    </div>
+    <div class="login-card">
 
-    <div class="setup-card" style="max-width:420px">
-      <h1 class="setup-title">Two-Factor Authentication</h1>
-      <p class="setup-lead">Enter the 6-digit code from your authenticator app.</p>
+      <div class="login-logo">
+        <svg width="34" height="32" viewBox="0 0 54 52" fill="none">
+          <defs>
+            <linearGradient id="le2" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#1D9E75"/>
+              <stop offset="100%" stop-color="#5DCAA5" stop-opacity="0"/>
+            </linearGradient>
+            <radialGradient id="lh2" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#5DCAA5"/>
+              <stop offset="60%" stop-color="#1D9E75"/>
+              <stop offset="100%" stop-color="#085041"/>
+            </radialGradient>
+          </defs>
+          <ellipse cx="26" cy="26" rx="24" ry="22" stroke="#1E3A5F" stroke-width="0.8" stroke-dasharray="2 4" fill="none"/>
+          <line x1="9" y1="16" x2="26" y2="8" stroke="#1E3A5F" stroke-width="0.9"/>
+          <line x1="9" y1="16" x2="11" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+          <line x1="26" y1="8" x2="43" y2="16" stroke="#1E3A5F" stroke-width="0.9"/>
+          <line x1="43" y1="16" x2="41" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+          <line x1="11" y1="38" x2="41" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+          <circle cx="9" cy="16" r="3" fill="#EF9F27" opacity="0.85"/>
+          <circle cx="26" cy="8" r="2.5" fill="#EF9F27" opacity="0.75"/>
+          <circle cx="43" cy="16" r="3" fill="#EF9F27" opacity="0.85"/>
+          <circle cx="11" cy="38" r="2.5" fill="#FAC775" opacity="0.65"/>
+          <circle cx="41" cy="38" r="2.5" fill="#FAC775" opacity="0.65"/>
+          <line x1="26" y1="26" x2="9" y2="16" stroke="#1D9E75" stroke-width="1" opacity="0.6"/>
+          <line x1="26" y1="26" x2="26" y2="8" stroke="#1D9E75" stroke-width="1" opacity="0.6"/>
+          <line x1="26" y1="26" x2="43" y2="16" stroke="#1D9E75" stroke-width="1" opacity="0.6"/>
+          <line x1="26" y1="26" x2="11" y2="38" stroke="#1D9E75" stroke-width="1" opacity="0.5"/>
+          <line x1="26" y1="26" x2="41" y2="38" stroke="#1D9E75" stroke-width="1" opacity="0.5"/>
+          <line x1="26" y1="26" x2="52" y2="26" stroke="url(#le2)" stroke-width="1.4"/>
+          <circle cx="26" cy="26" r="9" fill="#1D9E75" opacity="0.12"/>
+          <circle cx="26" cy="26" r="5.5" fill="url(#lh2)"/>
+          <circle cx="26" cy="26" r="2.2" fill="white" opacity="0.95"/>
+        </svg>
+        <span style="font-size:18px;font-weight:600;letter-spacing:-.3px;">Unvara</span>
+      </div>
+
+      <div class="login-title">Two-Factor Authentication</div>
+      <div class="login-sub">Enter the 6-digit code from your authenticator app.</div>
 
       {% if error %}
       <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
@@ -37,14 +74,17 @@
                  required>
         </div>
         <div class="form-actions" style="margin-top:20px">
-          <button class="btn-primary" type="submit">Verify →</button>
+          <button class="btn-primary" type="submit" style="width:100%;justify-content:center;padding:10px 14px;">
+            Verify →
+          </button>
         </div>
       </form>
 
-      <p style="margin-top:20px; font-size:12px; color:#8b949e; text-align:center;">
+      <p style="margin-top:20px;font-size:12px;color:#6B88A8;text-align:center;">
         Lost access to your app? Enter one of your backup codes instead<br>
-        (format: <code style="font-size:11px">xxxxxxxx-xxxxxxxx</code>).
+        (format: <code style="font-size:11px;color:#5DCAA5">xxxxxxxx-xxxxxxxx</code>).
       </p>
+
     </div>
   </div>
 </body>

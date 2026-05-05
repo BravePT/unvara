@@ -79,12 +79,12 @@
         {% for key in keys %}
         <tr>
           <td>{{ key.name }}</td>
-          <td style="font-family:'Courier New',monospace; font-size:11px; color:#79c0ff;">
+          <td style="font-family:'Courier New',monospace; font-size:11px; color:var(--teal2);">
             {{ key.fingerprint }}
           </td>
-          <td style="color:#8b949e;">{{ key.key_type }}</td>
-          <td style="color:#8b949e;">{{ key.added_by }}</td>
-          <td style="color:#8b949e;">{{ key.added_at_fmt }}</td>
+          <td style="color:var(--text2);">{{ key.key_type }}</td>
+          <td style="color:var(--text2);">{{ key.added_by }}</td>
+          <td style="color:var(--text2);">{{ key.added_at_fmt }}</td>
           <td>
             {% if key.is_active %}
             <span class="status-alive">active</span>
@@ -96,7 +96,7 @@
             <span id="key-err-{{ key.id }}" style="font-size:12px;"></span>
             {% if key.is_active %}
             <button class="btn-cancel"
-                    style="color:#d29922; font-size:12px;"
+                    style="color:var(--amber); font-size:12px;"
                     hx-post="/settings/ssh-keys/{{ key.id }}/deactivate"
                     hx-target="#key-err-{{ key.id }}"
                     hx-swap="innerHTML">
@@ -104,14 +104,14 @@
             </button>
             {% else %}
             <button class="btn-cancel"
-                    style="color:#3fb950; font-size:12px;"
+                    style="color:var(--teal2); font-size:12px;"
                     hx-post="/settings/ssh-keys/{{ key.id }}/reactivate"
                     hx-target="closest tr"
                     hx-swap="outerHTML">
               Reactivate
             </button>
             <button class="btn-cancel"
-                    style="color:#f85149; font-size:12px; margin-left:8px;"
+                    style="color:var(--red); font-size:12px; margin-left:8px;"
                     hx-post="/settings/ssh-keys/{{ key.id }}/delete"
                     hx-target="closest tr"
                     hx-swap="outerHTML"

@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unvara — UI Mockup v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root {
+  --bg:#060F1E;--bg2:#0C1A2E;--bg3:#0F2040;
+  --border:rgba(30,58,95,0.6);--border2:rgba(29,158,117,0.2);
+  --text:#E2EAF4;--text2:#6B88A8;--text3:#3A5470;
+  --teal:#1D9E75;--teal2:#5DCAA5;
+  --amber:#EF9F27;--amber2:#FAC775;--red:#E05252;
+  --glass:rgba(12,26,46,0.7);
+}
+body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;overflow:hidden;font-size:13px;}
+.tabs{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;background:var(--bg);border-bottom:1px solid var(--border);padding:0 8px;gap:2px;}
+.tab{padding:10px 16px;font-size:11px;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:all .2s;letter-spacing:.3px;}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--teal2);border-bottom-color:var(--teal);}
+.layout{display:flex;margin-top:37px;width:100%;height:calc(100vh - 37px);}
+.sidebar{width:200px;min-width:200px;background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:20px 0 16px;}
+.logo-wrap{padding:0 16px 20px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:9px;}
+.nav-item{display:flex;align-items:center;gap:9px;padding:8px 16px;color:var(--text2);cursor:pointer;border-left:2px solid transparent;transition:all .15s;font-size:12.5px;}
+.nav-item:hover{color:var(--text);background:rgba(29,158,117,0.04);}
+.nav-item.active{color:var(--teal2);border-left-color:var(--teal);background:rgba(29,158,117,0.06);}
+.nav-icon{width:16px;font-size:13px;text-align:center;}
+.sidebar-bottom{margin-top:auto;border-top:1px solid var(--border);padding:12px 16px 0;}
+.user-row{display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0;}
+.avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--teal),#085041);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:white;}
+.user-name{font-size:12px;font-weight:500;color:var(--text);}
+.user-role{font-size:10px;color:var(--text3);}
+.main{flex:1;overflow-y:auto;background:var(--bg);}
+.page{display:none;padding:28px 32px 60px;}
+.page.active{display:block;}
+.page-header{margin-bottom:24px;display:flex;align-items:flex-start;justify-content:space-between;}
+.page-title{font-size:20px;font-weight:600;letter-spacing:-.4px;}
+.page-sub{font-size:11.5px;color:var(--text2);margin-top:4px;}
+
+/* STATUS BAR — sem bola verde */
+.statusbar{position:fixed;bottom:0;left:200px;right:0;height:28px;background:var(--bg2);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:16px;font-size:10.5px;color:var(--teal2);}
+.sb-sep{color:var(--border);}
+.sb-label{color:var(--text3);}
+
+.stat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px;}
+.stat-card{background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:16px;backdrop-filter:blur(8px);transition:border-color .2s;}
+.stat-card:hover{border-color:var(--border2);}
+.stat-label{font-size:9.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text3);margin-bottom:10px;font-weight:500;}
+.stat-value{font-size:22px;font-weight:600;letter-spacing:-.5px;line-height:1;}
+.stat-value.green{color:var(--teal2);}
+.stat-value small{font-size:13px;color:var(--text2);font-weight:400;}
+.two-col{display:grid;grid-template-columns:1fr 260px;gap:16px;}
+.section-card{background:var(--glass);border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.section-head{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--border);}
+.section-title{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text2);font-weight:500;}
+.view-all{font-size:10.5px;color:var(--teal);cursor:pointer;text-decoration:none;}
+.view-all:hover{color:var(--teal2);}
+.node-row{display:flex;align-items:center;padding:11px 18px;border-bottom:1px solid rgba(30,58,95,0.3);gap:10px;transition:background .15s;cursor:pointer;}
+.node-row:last-child{border-bottom:none;}
+.node-row:hover{background:rgba(29,158,117,0.03);}
+.node-dot{width:6px;height:6px;border-radius:50%;background:var(--teal2);flex-shrink:0;}
+.node-name{font-size:13px;font-weight:500;flex:1;}
+.node-badges{display:flex;gap:5px;}
+.badge{font-size:9px;letter-spacing:.8px;padding:2px 7px;border-radius:4px;font-weight:500;text-transform:uppercase;}
+.badge.leader{background:rgba(29,158,117,0.15);color:var(--teal2);border:1px solid rgba(29,158,117,0.3);}
+.badge.compute{background:rgba(91,155,213,0.1);color:#5B9BD5;border:1px solid rgba(91,155,213,0.2);}
+.node-version{font-size:10.5px;color:var(--text3);}
+.node-cpu{font-size:11px;font-weight:500;min-width:38px;text-align:right;}
+.node-cpu.ok{color:var(--teal2);}
+.node-cpu.warn{color:var(--amber);}
+.c-item{display:flex;align-items:center;justify-content:space-between;padding:9px 18px;border-bottom:1px solid rgba(30,58,95,0.3);}
+.c-item:last-child{border-bottom:none;}
+.c-name{font-size:12px;font-weight:500;}
+.c-node{font-size:10px;color:var(--text3);}
+.c-status{font-size:10.5px;}
+.c-status.up{color:var(--teal2);}
+.c-status.err{color:var(--red);}
+.act-item{display:flex;align-items:center;gap:10px;padding:8px 18px;border-bottom:1px solid rgba(30,58,95,0.3);}
+.act-item:last-child{border-bottom:none;}
+.a-time{font-size:10px;color:var(--text3);min-width:30px;}
+.a-tag{font-size:9.5px;padding:2px 7px;border-radius:4px;font-weight:500;}
+.a-tag.login{background:rgba(29,158,117,0.12);color:var(--teal2);}
+.a-tag.logout{background:rgba(107,136,168,0.1);color:var(--text2);}
+.a-tag.secret{background:rgba(239,159,39,0.12);color:var(--amber);}
+.a-tag.failed{background:rgba(224,82,82,0.12);color:var(--red);}
+.a-tag.totp{background:rgba(91,155,213,0.12);color:#5B9BD5;}
+.a-actor{font-size:11px;color:var(--text2);margin-left:auto;}
+table{width:100%;border-collapse:collapse;}
+th{font-size:9.5px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);font-weight:500;padding:11px 16px;text-align:left;border-bottom:1px solid var(--border);background:rgba(6,15,30,0.4);}
+td{padding:11px 16px;font-size:12px;border-bottom:1px solid rgba(30,58,95,0.25);}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:rgba(29,158,117,0.02);}
+.mono{font-family:'Courier New',monospace;font-size:11px;color:var(--teal2);}
+.td-dim{color:var(--text2);}
+.td-red{color:var(--red);}
+.td-green{color:var(--teal2);}
+.td-amber{color:var(--amber);}
+.td-gray{color:var(--text3);}
+.td-del{color:var(--red);cursor:pointer;font-size:11px;}
+.td-del:hover{color:#ff7070;}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border-radius:7px;font-size:11.5px;font-family:'Sora',sans-serif;font-weight:500;cursor:pointer;border:none;transition:all .15s;letter-spacing:.2px;}
+.btn-primary{background:var(--teal);color:white;}
+.btn-primary:hover{background:#23be8c;}
+.btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--border);font-family:'Sora',sans-serif;cursor:pointer;}
+.btn-ghost:hover{border-color:var(--teal);color:var(--teal2);}
+.btn-danger{background:transparent;color:var(--red);border:1px solid rgba(224,82,82,0.3);font-size:10.5px;padding:4px 10px;border-radius:5px;font-family:'Sora',sans-serif;cursor:pointer;}
+.btn-sm{padding:4px 10px;font-size:10.5px;border-radius:5px;}
+.col-stack{display:flex;flex-direction:column;gap:12px;}
+.audit-tag{display:inline-block;font-size:9.5px;padding:2px 8px;border-radius:4px;font-weight:500;}
+.audit-tag.ok{background:rgba(29,158,117,0.12);color:var(--teal2);}
+.audit-tag.warn{background:rgba(239,159,39,0.12);color:var(--amber);}
+.audit-tag.fail{background:rgba(224,82,82,0.12);color:var(--red);}
+.audit-tag.info{background:rgba(91,155,213,0.1);color:#5B9BD5;}
+.form-group{margin-bottom:16px;}
+.form-label{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text2);margin-bottom:6px;display:block;font-weight:500;}
+.form-input{width:100%;background:rgba(6,15,30,0.6);border:1px solid var(--border);border-radius:7px;padding:9px 12px;color:var(--text);font-family:'Sora',sans-serif;font-size:12.5px;outline:none;transition:border-color .15s;}
+.form-input:focus{border-color:var(--teal);}
+.alert-warn{padding:10px 16px;background:rgba(239,159,39,0.07);border-top:1px solid rgba(239,159,39,0.2);font-size:11px;color:var(--amber);}
+
+/* NODE DETAIL */
+.back-link{font-size:11.5px;color:var(--text2);cursor:pointer;margin-bottom:14px;display:inline-flex;align-items:center;gap:5px;}
+.back-link:hover{color:var(--teal2);}
+.node-detail-head{display:flex;align-items:center;gap:10px;margin-bottom:22px;}
+.node-detail-title{font-size:22px;font-weight:600;}
+.live-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px;}
+.live-card{background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:14px 16px;}
+.live-label{font-size:9.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text3);margin-bottom:8px;font-weight:500;}
+.live-value{font-size:20px;font-weight:600;color:var(--teal2);letter-spacing:-.4px;}
+.live-sub{font-size:10px;color:var(--text3);margin-top:4px;}
+.live-bar{height:3px;background:rgba(29,158,117,0.15);border-radius:2px;margin-top:8px;overflow:hidden;}
+.live-bar-fill{height:100%;background:var(--teal);border-radius:2px;}
+
+/* CHART area */
+.chart-area{background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-bottom:20px;}
+.chart-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.chart-title{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text2);font-weight:500;}
+.chart-tabs{display:flex;gap:4px;}
+.chart-tab{font-size:10px;padding:3px 8px;border-radius:4px;cursor:pointer;color:var(--text3);border:1px solid transparent;}
+.chart-tab.active{background:rgba(29,158,117,0.12);color:var(--teal2);border-color:rgba(29,158,117,0.2);}
+.chart-tab:hover:not(.active){color:var(--text2);}
+.chart-legend{display:flex;gap:14px;margin-bottom:10px;}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text2);}
+.legend-line{width:16px;height:2px;border-radius:1px;}
+
+/* NODE INFO TABLE */
+.info-table{width:100%;border-collapse:collapse;}
+.info-table td{padding:10px 16px;font-size:12px;border-bottom:1px solid rgba(30,58,95,0.25);}
+.info-table tr:last-child td{border-bottom:none;}
+.info-table .info-key{font-size:9.5px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);font-weight:500;width:160px;}
+.info-table .info-val{color:var(--text);}
+.info-installed{color:var(--teal2);font-weight:500;}
+
+/* LOGIN */
+.login-wrap{min-height:calc(100vh - 37px);display:flex;align-items:center;justify-content:center;background:var(--bg);position:relative;}
+.login-bg{position:absolute;inset:0;background:radial-gradient(ellipse 60% 50% at 50% 0%,rgba(29,158,117,0.08) 0%,transparent 70%),radial-gradient(ellipse 40% 40% at 20% 80%,rgba(239,159,39,0.04) 0%,transparent 60%);pointer-events:none;}
+.login-card{background:var(--glass);border:1px solid var(--border);border-radius:14px;padding:38px 42px;width:390px;backdrop-filter:blur(16px);position:relative;}
+.login-logo{display:flex;align-items:center;gap:10px;margin-bottom:30px;}
+.login-title{font-size:22px;font-weight:600;margin-bottom:4px;}
+.login-sub{font-size:12px;color:var(--text2);margin-bottom:24px;}
+
+/* NODES GRID */
+.nodes-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+.node-card{background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:18px;transition:border-color .2s,transform .15s;cursor:pointer;}
+.node-card:hover{border-color:var(--border2);transform:translateY(-2px);}
+.node-card-head{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+.node-card-name{font-size:15px;font-weight:600;flex:1;}
+.sparkline{height:34px;margin:8px 0;opacity:.65;width:100%;}
+.nc-row{display:flex;justify-content:space-between;margin-top:6px;}
+.nc-label{font-size:10px;color:var(--text3);}
+.nc-val{font-size:12px;font-weight:500;}
+.nc-val.g{color:var(--teal2);}
+.nc-val.w{color:var(--amber);}
+.nc-divider{border:none;border-top:1px solid rgba(30,58,95,0.3);margin:10px 0;}
+
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+
+/* LOGO SVG inline */
+.logo-svg{flex-shrink:0;}
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <div class="tab active" onclick="show('dashboard')">Dashboard</div>
+  <div class="tab" onclick="show('nodes')">Nodes</div>
+  <div class="tab" onclick="show('node-detail')">Node Detail</div>
+  <div class="tab" onclick="show('containers')">Containers</div>
+  <div class="tab" onclick="show('runbooks')">Runbooks</div>
+  <div class="tab" onclick="show('secrets')">Secrets</div>
+  <div class="tab" onclick="show('audit')">Audit</div>
+  <div class="tab" onclick="show('login')">Login</div>
+</div>
+
+<div class="layout" id="layout">
+  <!-- SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+    <div class="logo-wrap">
+      <!-- LOGO SVG INLINE — vai para /static/logo.svg e referenciado aqui como <img> ou inline -->
+      <svg class="logo-svg" width="40" height="38" viewBox="0 0 54 52" fill="none">
+        <defs>
+          <linearGradient id="se" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#1D9E75"/><stop offset="100%" stop-color="#5DCAA5" stop-opacity="0"/></linearGradient>
+          <radialGradient id="sh" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#5DCAA5"/><stop offset="60%" stop-color="#1D9E75"/><stop offset="100%" stop-color="#085041"/></radialGradient>
+        </defs>
+        <ellipse cx="26" cy="26" rx="24" ry="22" stroke="#1E3A5F" stroke-width="0.8" stroke-dasharray="2 4"/>
+        <line x1="9" y1="16" x2="26" y2="8" stroke="#1E3A5F" stroke-width="0.9"/><line x1="9" y1="16" x2="11" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+        <line x1="26" y1="8" x2="43" y2="16" stroke="#1E3A5F" stroke-width="0.9"/><line x1="43" y1="16" x2="41" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+        <line x1="11" y1="38" x2="41" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+        <circle cx="9" cy="16" r="3" fill="#EF9F27" opacity="0.85"/><circle cx="26" cy="8" r="2.5" fill="#EF9F27" opacity="0.75"/>
+        <circle cx="43" cy="16" r="3" fill="#EF9F27" opacity="0.85"/><circle cx="11" cy="38" r="2.5" fill="#FAC775" opacity="0.65"/><circle cx="41" cy="38" r="2.5" fill="#FAC775" opacity="0.65"/>
+        <line x1="26" y1="26" x2="9" y2="16" stroke="#1D9E75" stroke-width="1" opacity="0.6"/><line x1="26" y1="26" x2="26" y2="8" stroke="#1D9E75" stroke-width="1" opacity="0.6"/>
+        <line x1="26" y1="26" x2="43" y2="16" stroke="#1D9E75" stroke-width="1" opacity="0.6"/><line x1="26" y1="26" x2="11" y2="38" stroke="#1D9E75" stroke-width="1" opacity="0.5"/><line x1="26" y1="26" x2="41" y2="38" stroke="#1D9E75" stroke-width="1" opacity="0.5"/>
+        <line x1="26" y1="26" x2="52" y2="26" stroke="url(#se)" stroke-width="1.4"/>
+        <circle cx="26" cy="26" r="9" fill="#1D9E75" opacity="0.12"/><circle cx="26" cy="26" r="5.5" fill="url(#sh)"/>
+        <circle cx="26" cy="26" r="2.2" fill="white" opacity="0.95"/>
+      </svg>
+      <span style="font-size:16px;font-weight:600;letter-spacing:-.3px;">Unvara</span>
+    </div>
+    <div class="nav-item active" onclick="show('dashboard')"><span class="nav-icon">⊞</span>Dashboard</div>
+    <div class="nav-item" onclick="show('nodes')"><span class="nav-icon">◈</span>Nodes</div>
+    <div class="nav-item" onclick="show('containers')"><span class="nav-icon">▣</span>Containers</div>
+    <div class="nav-item" onclick="show('runbooks')"><span class="nav-icon">▶</span>Runbooks</div>
+    <div class="nav-item" onclick="show('secrets')"><span class="nav-icon">⚿</span>Secrets</div>
+    <div class="nav-item" onclick="show('audit')"><span class="nav-icon">≡</span>Audit</div>
+    <div class="sidebar-bottom">
+      <div class="user-row">
+        <div class="avatar">A</div>
+        <div><div class="user-name">admin</div><div class="user-role">Administrator</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <!-- ═══════════════════════════════ -->
+    <!-- DASHBOARD                      -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page active" id="page-dashboard">
+      <div class="page-header"><div><div class="page-title">Dashboard</div><div class="page-sub">5 nodes registered</div></div></div>
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-label">Cluster Status</div><div class="stat-value green">Operational</div></div>
+        <div class="stat-card"><div class="stat-label">Nodes Online</div><div class="stat-value">5 <small>/ 5</small></div></div>
+        <div class="stat-card"><div class="stat-label">Containers Running</div><div class="stat-value">12</div></div>
+        <div class="stat-card"><div class="stat-label">Leader Uptime</div><div class="stat-value" style="font-size:17px;">19d 14h</div></div>
+        <div class="stat-card"><div class="stat-label">Version</div><div class="stat-value" style="font-size:14px;color:var(--text2)">v0.8.4.4.2</div></div>
+      </div>
+      <div class="two-col">
+        <div class="section-card">
+          <div class="section-head"><span class="section-title">Nodes</span><a class="view-all">View all →</a></div>
+          <div class="node-row"><div class="node-dot"></div><div class="node-name">brave</div><div class="node-badges"><span class="badge leader">Leader</span><span class="badge compute">Compute</span></div><div class="node-version">0.8.4.4.2</div><div class="node-cpu ok">16.4%</div></div>
+          <div class="node-row"><div class="node-dot"></div><div class="node-name">brave2</div><div class="node-badges"><span class="badge compute">Compute</span></div><div class="node-version">0.8.4.4.2</div><div class="node-cpu ok">36.8%</div></div>
+          <div class="node-row"><div class="node-dot"></div><div class="node-name">brave3</div><div class="node-badges"><span class="badge compute">Compute</span></div><div class="node-version">0.8.4.4.2</div><div class="node-cpu warn">41.1%</div></div>
+          <div class="node-row"><div class="node-dot"></div><div class="node-name">brave4</div><div class="node-badges"><span class="badge compute">Compute</span></div><div class="node-version">0.8.4.4.2</div><div class="node-cpu ok">37.0%</div></div>
+          <div class="node-row"><div class="node-dot"></div><div class="node-name">brave5</div><div class="node-badges"><span class="badge compute">Compute</span></div><div class="node-version">0.8.4.4.2</div><div class="node-cpu ok">36.9%</div></div>
+        </div>
+        <div class="col-stack">
+          <div class="section-card">
+            <div class="section-head"><span class="section-title">Containers</span><a class="view-all">View all →</a></div>
+            <div class="c-item"><div><div class="c-name">auto-postgres</div><div class="c-node">brave2</div></div><div class="c-status up">Up</div></div>
+            <div class="c-item"><div><div class="c-name">pin-nginx-brave2</div><div class="c-node">brave2</div></div><div class="c-status up">Up</div></div>
+            <div class="c-item"><div><div class="c-name">auto-hello3</div><div class="c-node">brave2</div></div><div class="c-status err">Restarting</div></div>
+            <div class="c-item"><div><div class="c-name">pin-vaultwarden</div><div class="c-node">brave3</div></div><div class="c-status up">Up ✓</div></div>
+            <div class="c-item"><div><div class="c-name">pin-redis-brave4</div><div class="c-node">brave4</div></div><div class="c-status up">Up</div></div>
+          </div>
+          <div class="section-card">
+            <div class="section-head"><span class="section-title">Recent Activity</span><a class="view-all">View all →</a></div>
+            <div class="act-item"><span class="a-time">4h</span><span class="a-tag secret">secret_created</span><span class="a-actor">admin</span></div>
+            <div class="act-item"><span class="a-time">5h</span><span class="a-tag login">login</span><span class="a-actor">admin</span></div>
+            <div class="act-item"><span class="a-time">5h</span><span class="a-tag totp">totp_enabled</span><span class="a-actor">admin</span></div>
+            <div class="act-item"><span class="a-time">14h</span><span class="a-tag failed">login_failed</span><span class="a-actor">asda</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ -->
+    <!-- NODES                           -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page" id="page-nodes">
+      <div class="page-header"><div><div class="page-title">Nodes</div><div class="page-sub">All known nodes in the cluster</div></div><button class="btn btn-primary">+ Add Node</button></div>
+      <div class="nodes-grid">
+        <div class="node-card" onclick="show('node-detail')">
+          <div class="node-card-head"><div class="node-dot"></div><div class="node-card-name">brave</div><span class="badge leader">Leader</span><span class="badge compute">Compute</span></div>
+          <svg class="sparkline" viewBox="0 0 200 34" preserveAspectRatio="none"><polyline points="0,28 20,24 40,20 60,22 80,16 100,18 120,14 140,16 160,12 180,14 200,10" fill="none" stroke="#1D9E75" stroke-width="1.5"/></svg>
+          <div class="nc-row"><span class="nc-label">CPU</span><span class="nc-val g">16.4%</span></div>
+          <div class="nc-row"><span class="nc-label">RAM</span><span class="nc-val">5.5%</span></div>
+          <div class="nc-row"><span class="nc-label">Disk</span><span class="nc-val">2.4%</span></div>
+          <hr class="nc-divider">
+          <div class="nc-row"><span class="nc-label">Version</span><span class="nc-val" style="font-size:10.5px;color:var(--text3)">v0.8.4.4.2</span></div>
+          <div class="nc-row"><span class="nc-label">Containers</span><span class="nc-val g">4 running</span></div>
+        </div>
+        <div class="node-card" onclick="show('node-detail')">
+          <div class="node-card-head"><div class="node-dot"></div><div class="node-card-name">brave2</div><span class="badge compute">Compute</span></div>
+          <svg class="sparkline" viewBox="0 0 200 34" preserveAspectRatio="none"><polyline points="0,20 20,22 40,18 60,14 80,20 100,24 120,20 140,18 160,22 180,20 200,18" fill="none" stroke="#1D9E75" stroke-width="1.5"/></svg>
+          <div class="nc-row"><span class="nc-label">CPU</span><span class="nc-val g">36.8%</span></div>
+          <div class="nc-row"><span class="nc-label">RAM</span><span class="nc-val">18.2%</span></div>
+          <div class="nc-row"><span class="nc-label">Disk</span><span class="nc-val">11.4%</span></div>
+          <hr class="nc-divider">
+          <div class="nc-row"><span class="nc-label">Version</span><span class="nc-val" style="font-size:10.5px;color:var(--text3)">v0.8.4.4.2</span></div>
+          <div class="nc-row"><span class="nc-label">Containers</span><span class="nc-val g">4 running</span></div>
+        </div>
+        <div class="node-card" onclick="show('node-detail')">
+          <div class="node-card-head"><div class="node-dot"></div><div class="node-card-name">brave3</div><span class="badge compute">Compute</span></div>
+          <svg class="sparkline" viewBox="0 0 200 34" preserveAspectRatio="none"><polyline points="0,16 20,20 40,24 60,20 80,18 100,22 120,26 140,22 160,20 180,18 200,22" fill="none" stroke="#EF9F27" stroke-width="1.5"/></svg>
+          <div class="nc-row"><span class="nc-label">CPU</span><span class="nc-val w">41.1%</span></div>
+          <div class="nc-row"><span class="nc-label">RAM</span><span class="nc-val">22.4%</span></div>
+          <div class="nc-row"><span class="nc-label">Disk</span><span class="nc-val">9.1%</span></div>
+          <hr class="nc-divider">
+          <div class="nc-row"><span class="nc-label">Version</span><span class="nc-val" style="font-size:10.5px;color:var(--text3)">v0.8.4.4.2</span></div>
+          <div class="nc-row"><span class="nc-label">Containers</span><span class="nc-val g">4 running</span></div>
+        </div>
+        <div class="node-card" onclick="show('node-detail')">
+          <div class="node-card-head"><div class="node-dot"></div><div class="node-card-name">brave4</div><span class="badge compute">Compute</span></div>
+          <svg class="sparkline" viewBox="0 0 200 34" preserveAspectRatio="none"><polyline points="0,22 20,18 40,20 60,24 80,20 100,18 120,20 140,22 160,20 180,18 200,16" fill="none" stroke="#1D9E75" stroke-width="1.5"/></svg>
+          <div class="nc-row"><span class="nc-label">CPU</span><span class="nc-val g">37.0%</span></div>
+          <div class="nc-row"><span class="nc-label">RAM</span><span class="nc-val">14.8%</span></div>
+          <div class="nc-row"><span class="nc-label">Disk</span><span class="nc-val">31.2%</span></div>
+          <hr class="nc-divider">
+          <div class="nc-row"><span class="nc-label">Version</span><span class="nc-val" style="font-size:10.5px;color:var(--text3)">v0.8.4.4.2</span></div>
+          <div class="nc-row"><span class="nc-label">Containers</span><span class="nc-val g">1 running</span></div>
+        </div>
+        <div class="node-card" onclick="show('node-detail')">
+          <div class="node-card-head"><div class="node-dot"></div><div class="node-card-name">brave5</div><span class="badge compute">Compute</span></div>
+          <svg class="sparkline" viewBox="0 0 200 34" preserveAspectRatio="none"><polyline points="0,24 20,22 40,20 60,18 80,20 100,22 120,20 140,18 160,16 180,18 200,20" fill="none" stroke="#1D9E75" stroke-width="1.5"/></svg>
+          <div class="nc-row"><span class="nc-label">CPU</span><span class="nc-val g">36.9%</span></div>
+          <div class="nc-row"><span class="nc-label">RAM</span><span class="nc-val">12.1%</span></div>
+          <div class="nc-row"><span class="nc-label">Disk</span><span class="nc-val">8.7%</span></div>
+          <hr class="nc-divider">
+          <div class="nc-row"><span class="nc-label">Version</span><span class="nc-val" style="font-size:10.5px;color:var(--text3)">v0.8.4.4.2</span></div>
+          <div class="nc-row"><span class="nc-label">Containers</span><span class="nc-val g">3 running</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ -->
+    <!-- NODE DETAIL                     -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page" id="page-node-detail">
+      <div class="back-link" onclick="show('nodes')">← Back to Nodes</div>
+      <div class="node-detail-head">
+        <div class="node-detail-title">brave2</div>
+        <span class="badge compute">Compute</span>
+        <span style="font-size:11px;color:var(--teal2);margin-left:4px;">● alive</span>
+      </div>
+
+      <!-- LIVE STATS -->
+      <div style="font-size:9.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text3);font-weight:500;margin-bottom:10px;">Live Stats</div>
+      <div class="live-grid">
+        <div class="live-card">
+          <div class="live-label">CPU</div>
+          <div class="live-value">2.1%</div>
+          <div class="live-bar"><div class="live-bar-fill" style="width:2.1%"></div></div>
+        </div>
+        <div class="live-card">
+          <div class="live-label">RAM</div>
+          <div class="live-value">9.3%</div>
+          <div class="live-sub">0.72 GB / 7.75 GB</div>
+          <div class="live-bar"><div class="live-bar-fill" style="width:9.3%"></div></div>
+        </div>
+        <div class="live-card">
+          <div class="live-label">Disk</div>
+          <div class="live-value">12.0%</div>
+          <div class="live-sub">5.81 GB / 48.28 GB</div>
+          <div class="live-bar"><div class="live-bar-fill" style="width:12%"></div></div>
+        </div>
+        <div class="live-card">
+          <div class="live-label">Uptime</div>
+          <div class="live-value" style="font-size:16px;">14d 22h 43m</div>
+        </div>
+        <div class="live-card">
+          <div class="live-label">OS</div>
+          <div class="live-value" style="font-size:11px;line-height:1.4;margin-top:2px;">Linux 5.15.0-173-generic<br><span style="color:var(--text3);font-size:10px">x86_64</span></div>
+        </div>
+      </div>
+
+      <!-- METRICS CHART -->
+      <div class="chart-area">
+        <div class="chart-header">
+          <span class="chart-title">Metrics History</span>
+          <div class="chart-tabs">
+            <span class="chart-tab active">1h</span>
+            <span class="chart-tab">6h</span>
+            <span class="chart-tab">24h</span>
+            <span class="chart-tab">7d</span>
+            <span class="chart-tab">14d</span>
+          </div>
+        </div>
+        <div class="chart-legend">
+          <div class="legend-item"><div class="legend-line" style="background:#5B9BD5"></div>CPU</div>
+          <div class="legend-item"><div class="legend-line" style="background:#EF9F27"></div>RAM</div>
+          <div class="legend-item"><div class="legend-line" style="background:#1D9E75"></div>Disk</div>
+        </div>
+        <svg width="100%" height="140" viewBox="0 0 800 140" preserveAspectRatio="none">
+          <!-- grid lines -->
+          <line x1="0" y1="0" x2="800" y2="0" stroke="rgba(30,58,95,0.3)" stroke-width="0.5"/>
+          <line x1="0" y1="35" x2="800" y2="35" stroke="rgba(30,58,95,0.3)" stroke-width="0.5"/>
+          <line x1="0" y1="70" x2="800" y2="70" stroke="rgba(30,58,95,0.3)" stroke-width="0.5"/>
+          <line x1="0" y1="105" x2="800" y2="105" stroke="rgba(30,58,95,0.3)" stroke-width="0.5"/>
+          <line x1="0" y1="140" x2="800" y2="140" stroke="rgba(30,58,95,0.3)" stroke-width="0.5"/>
+          <!-- y labels -->
+          <text x="4" y="12" font-size="9" fill="rgba(58,84,112,0.8)">100</text>
+          <text x="4" y="47" font-size="9" fill="rgba(58,84,112,0.8)">75</text>
+          <text x="4" y="82" font-size="9" fill="rgba(58,84,112,0.8)">50</text>
+          <text x="4" y="117" font-size="9" fill="rgba(58,84,112,0.8)">25</text>
+          <text x="4" y="138" font-size="9" fill="rgba(58,84,112,0.8)">0</text>
+          <!-- RAM line ~9% -->
+          <polyline points="0,127 133,126 266,127 400,126 533,127 666,126 800,127" fill="none" stroke="#EF9F27" stroke-width="1.5"/>
+          <!-- Disk line ~12% -->
+          <polyline points="0,123 133,123 266,123 400,123 533,123 666,123 800,123" fill="none" stroke="#1D9E75" stroke-width="1.5"/>
+          <!-- CPU line ~2% -->
+          <polyline points="0,137 133,137 266,136 400,137 533,136 666,137 800,136" fill="none" stroke="#5B9BD5" stroke-width="1.5"/>
+          <!-- x labels -->
+          <text x="0" y="155" font-size="9" fill="rgba(58,84,112,0.8)">12:01</text>
+          <text x="155" y="155" font-size="9" fill="rgba(58,84,112,0.8)">12:13</text>
+          <text x="315" y="155" font-size="9" fill="rgba(58,84,112,0.8)">12:25</text>
+          <text x="470" y="155" font-size="9" fill="rgba(58,84,112,0.8)">12:36</text>
+          <text x="625" y="155" font-size="9" fill="rgba(58,84,112,0.8)">12:48</text>
+          <text x="760" y="155" font-size="9" fill="rgba(58,84,112,0.8)">13:00</text>
+        </svg>
+      </div>
+
+      <!-- NODE INFO -->
+      <div class="section-card" style="margin-bottom:16px;">
+        <div class="section-head"><span class="section-title">Node Info</span></div>
+        <table class="info-table">
+          <tr><td class="info-key">IP Address</td><td class="info-val">161.97.173.233</td></tr>
+          <tr><td class="info-key">WireGuard IP</td><td class="info-val mono">10.99.0.2</td></tr>
+          <tr><td class="info-key">Version</td><td class="info-val">v0.8.4.4.2</td></tr>
+          <tr><td class="info-key">Role</td><td class="info-val"><select style="background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:3px 8px;font-family:'Sora',sans-serif;font-size:11.5px;margin-right:8px"><option>compute</option><option>database</option><option>backup</option></select><button class="btn btn-ghost btn-sm">Save</button><div style="font-size:10px;color:var(--text3);margin-top:4px;">Changing role does not stop running containers.</div></td></tr>
+          <tr><td class="info-key">Docker</td><td class="info-val"><span class="info-installed">Installed</span> <span style="color:var(--text2);font-size:11px">Docker version 29.4.1, build 055a478</span></td></tr>
+          <tr><td class="info-key">Containers</td><td class="info-val"><span style="color:var(--teal2)">4 running</span> <a class="view-all" style="margin-left:10px">View →</a></td></tr>
+          <tr><td class="info-key">Runbooks</td><td class="info-val"><span style="color:var(--text2)">0 jobs run</span> <a class="view-all" style="margin-left:10px">View →</a></td></tr>
+          <tr><td class="info-key">Registered</td><td class="info-val td-dim">2026-04-20 17:10 UTC</td></tr>
+          <tr><td class="info-key">Last Seen</td><td class="info-val td-dim">2026-05-05 13:00 UTC</td></tr>
+        </table>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-ghost">▶ Run Runbook on this node</button>
+        <button class="btn btn-ghost">▼ Diagnostics</button>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ -->
+    <!-- CONTAINERS                      -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page" id="page-containers">
+      <div class="page-header"><div><div class="page-title">Containers</div><div class="page-sub">Running workloads across compute nodes</div></div><button class="btn btn-primary">+ Deploy Container</button></div>
+      <div class="section-card" style="margin-bottom:16px">
+        <div class="section-head"><span class="section-title">brave2 · 4 containers</span><a class="view-all">Node detail →</a></div>
+        <table><tr><th>Name</th><th>Image</th><th>Status</th><th>Ports</th><th>Actions</th></tr>
+        <tr><td style="font-weight:500">auto-postgres</td><td class="td-dim mono">postgres:16-alpine</td><td class="td-green">Up 6 days</td><td class="td-dim" style="font-size:10.5px">0.0.0.0:15432→5432</td><td><button class="btn btn-ghost btn-sm">Stop</button> <button class="btn btn-ghost btn-sm">Restart</button> <button class="btn-danger">Remove</button></td></tr>
+        <tr><td style="font-weight:500">pin-nginx-brave2</td><td class="td-dim mono">nginx:latest</td><td class="td-green">Up 6 days</td><td class="td-dim" style="font-size:10.5px">0.0.0.0:8080→80</td><td><button class="btn btn-ghost btn-sm">Stop</button> <button class="btn btn-ghost btn-sm">Restart</button> <button class="btn-danger">Remove</button></td></tr>
+        <tr><td style="font-weight:500">auto-hello3</td><td class="td-dim mono">hello-world</td><td class="td-red">Restarting (0) 36s</td><td class="td-dim">—</td><td><button class="btn btn-ghost btn-sm">Start</button> <button class="btn-danger">Remove</button></td></tr>
+        </table>
+      </div>
+      <div class="section-card">
+        <div class="section-head"><span class="section-title">brave3 · 4 containers</span><a class="view-all">Node detail →</a></div>
+        <table><tr><th>Name</th><th>Image</th><th>Status</th><th>Ports</th><th>Actions</th></tr>
+        <tr><td style="font-weight:500">pin-vaultwarden-brave3</td><td class="td-dim mono">vaultwarden/server:latest</td><td class="td-green">Up 6 days (healthy)</td><td class="td-dim" style="font-size:10.5px">0.0.0.0:8081→80</td><td><button class="btn btn-ghost btn-sm">Stop</button> <button class="btn btn-ghost btn-sm">Restart</button> <button class="btn-danger">Remove</button></td></tr>
+        <tr><td style="font-weight:500">auto-httpd</td><td class="td-dim mono">httpd:alpine</td><td class="td-green">Up 6 days</td><td class="td-dim" style="font-size:10.5px">80/tcp</td><td><button class="btn btn-ghost btn-sm">Stop</button> <button class="btn btn-ghost btn-sm">Restart</button> <button class="btn-danger">Remove</button></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ -->
+    <!-- RUNBOOKS                        -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page" id="page-runbooks">
+      <div class="page-header"><div><div class="page-title">Runbooks</div><div class="page-sub">Run Ansible playbooks against cluster nodes with encrypted secret injection</div></div><button class="btn btn-primary">▶ Run Playbook</button></div>
+      <div class="section-card">
+        <div class="section-head"><span class="section-title">Recent Jobs</span></div>
+        <table><tr><th>#</th><th>Node</th><th>Status</th><th>Started by</th><th>Created</th><th>Duration</th><th></th></tr>
+        <tr><td class="td-gray">8</td><td style="font-weight:500">brave4</td><td><span class="audit-tag ok">✓ success</span></td><td class="td-dim">admin</td><td class="td-dim">2026-05-04 00:03</td><td class="td-dim">59s</td><td><a class="view-all">View →</a></td></tr>
+        <tr><td class="td-gray">7</td><td style="font-weight:500">brave4</td><td><span class="audit-tag ok">✓ success</span></td><td class="td-dim">admin</td><td class="td-dim">2026-05-03 22:28</td><td class="td-dim">44s</td><td><a class="view-all">View →</a></td></tr>
+        <tr><td class="td-gray">6</td><td style="font-weight:500">brave4</td><td><span class="audit-tag fail">✗ failed</span></td><td class="td-dim">admin</td><td class="td-dim">2026-05-03 22:24</td><td class="td-dim">115s</td><td><a class="view-all">View →</a></td></tr>
+        <tr><td class="td-gray">5</td><td style="font-weight:500">brave4</td><td><span class="audit-tag ok">✓ success</span></td><td class="td-dim">admin</td><td class="td-dim">2026-05-02 18:28</td><td class="td-dim">56s</td><td><a class="view-all">View →</a></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ -->
+    <!-- SECRETS                         -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page" id="page-secrets">
+      <div class="page-header"><div><div class="page-title">Secrets</div><div class="page-sub">Encrypted credentials and private keys for workload deployments</div></div><button class="btn btn-primary">+ Add Secret</button></div>
+      <div class="section-card" style="margin-bottom:16px">
+        <div class="section-head"><span class="section-title">Stored Secrets</span></div>
+        <table><tr><th>Name</th><th>Description</th><th>Created by</th><th>Created</th><th>Last used</th><th></th></tr>
+        <tr><td style="font-weight:500">teste-p</td><td class="td-dim">mais um teste</td><td class="td-dim">admin</td><td class="td-dim">2026-05-04</td><td class="td-dim">—</td><td><span class="td-del">Delete</span></td></tr>
+        <tr><td style="font-weight:500">bitcoin_wallet_descriptor</td><td class="td-dim">Signet wpkh external descriptor</td><td class="td-dim">admin</td><td class="td-dim">2026-05-03</td><td class="td-dim">2026-05-04</td><td><span class="td-del">Delete</span></td></tr>
+        <tr><td style="font-weight:500">node_exporter_token</td><td class="td-dim">Bearer token for node-exporter</td><td class="td-dim">admin</td><td class="td-dim">2026-05-02</td><td class="td-dim">2026-05-02</td><td><span class="td-del">Delete</span></td></tr>
+        </table>
+      </div>
+      <!-- PLAYBOOK USAGE — texto correcto -->
+      <div class="section-card">
+        <div class="section-head"><span class="section-title">Playbook Usage</span></div>
+        <div style="padding:16px 18px;">
+          <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:12px;">
+            Secrets are injected as files on the target node at job execution time.<br>
+            <strong style="color:var(--text)">The value is decrypted in memory and written to tmpfs — never to disk.</strong>
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--teal2);">identity_keypair: /run/unvara/secrets/solana-validator-id</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:6px;">Reference the path in your playbook. Unvara handles decryption and cleanup.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ -->
+    <!-- AUDIT                           -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page" id="page-audit">
+      <div class="page-header"><div><div class="page-title">Audit Log</div><div class="page-sub">All significant actions · Last 257 records</div></div></div>
+      <div class="section-card">
+        <div style="display:flex;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+          <input class="form-input" style="max-width:150px" placeholder="Actor">
+          <input class="form-input" style="max-width:180px" placeholder="All actions">
+          <input class="form-input" style="max-width:200px" type="datetime-local">
+          <button class="btn btn-primary">Filter</button>
+        </div>
+        <table><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>IP</th><th></th></tr>
+        <tr><td class="td-dim">2026-05-04 22:47</td><td style="font-weight:500">admin</td><td><span class="audit-tag warn">secret_created</span></td><td class="td-dim">teste-p</td><td class="td-dim">94.63.182.214</td><td class="td-green">✓</td></tr>
+        <tr><td class="td-dim">2026-05-04 18:04</td><td style="font-weight:500">admin</td><td><span class="audit-tag ok">login</span></td><td class="td-dim">admin</td><td class="td-dim">94.63.182.214</td><td class="td-green">✓</td></tr>
+        <tr><td class="td-dim">2026-05-04 18:03</td><td style="font-weight:500">admin</td><td><span class="audit-tag info">totp_enabled</span></td><td class="td-dim">admin</td><td class="td-dim">94.63.182.214</td><td class="td-green">✓</td></tr>
+        <tr><td class="td-dim">2026-05-04 12:41</td><td style="font-weight:500;color:var(--red)">asda</td><td><span class="audit-tag fail">login_failed</span></td><td class="td-dim">asda</td><td class="td-dim">94.63.182.214</td><td class="td-red">✗</td></tr>
+        <tr><td class="td-dim">2026-05-04 12:41</td><td style="font-weight:500;color:var(--red)">asda</td><td><span class="audit-tag fail">login_failed</span></td><td class="td-dim">asda</td><td class="td-dim">94.63.182.214</td><td class="td-red">✗</td></tr>
+        </table>
+        <div style="padding:10px 16px;background:rgba(239,159,39,0.07);border-top:1px solid rgba(239,159,39,0.2);font-size:11px;color:var(--amber);">
+          ⚠ Login burst detected — 5+ consecutive failures from 94.63.182.214
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ -->
+    <!-- LOGIN                           -->
+    <!-- ═══════════════════════════════ -->
+    <div class="page" id="page-login" style="padding:0">
+      <div class="login-wrap">
+        <div class="login-bg"></div>
+        <div class="login-card">
+          <div class="login-logo">
+            <svg width="34" height="32" viewBox="0 0 54 52" fill="none">
+              <defs><linearGradient id="le" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#1D9E75"/><stop offset="100%" stop-color="#5DCAA5" stop-opacity="0"/></linearGradient><radialGradient id="lh" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#5DCAA5"/><stop offset="60%" stop-color="#1D9E75"/><stop offset="100%" stop-color="#085041"/></radialGradient></defs>
+              <ellipse cx="26" cy="26" rx="24" ry="22" stroke="#1E3A5F" stroke-width="0.8" stroke-dasharray="2 4"/>
+              <line x1="9" y1="16" x2="26" y2="8" stroke="#1E3A5F" stroke-width="0.9"/><line x1="9" y1="16" x2="11" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+              <line x1="26" y1="8" x2="43" y2="16" stroke="#1E3A5F" stroke-width="0.9"/><line x1="43" y1="16" x2="41" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+              <line x1="11" y1="38" x2="41" y2="38" stroke="#1E3A5F" stroke-width="0.9"/>
+              <circle cx="9" cy="16" r="3" fill="#EF9F27" opacity="0.85"/><circle cx="26" cy="8" r="2.5" fill="#EF9F27" opacity="0.75"/>
+              <circle cx="43" cy="16" r="3" fill="#EF9F27" opacity="0.85"/><circle cx="11" cy="38" r="2.5" fill="#FAC775" opacity="0.65"/><circle cx="41" cy="38" r="2.5" fill="#FAC775" opacity="0.65"/>
+              <line x1="26" y1="26" x2="9" y2="16" stroke="#1D9E75" stroke-width="1" opacity="0.6"/><line x1="26" y1="26" x2="26" y2="8" stroke="#1D9E75" stroke-width="1" opacity="0.6"/>
+              <line x1="26" y1="26" x2="43" y2="16" stroke="#1D9E75" stroke-width="1" opacity="0.6"/><line x1="26" y1="26" x2="11" y2="38" stroke="#1D9E75" stroke-width="1" opacity="0.5"/><line x1="26" y1="26" x2="41" y2="38" stroke="#1D9E75" stroke-width="1" opacity="0.5"/>
+              <line x1="26" y1="26" x2="52" y2="26" stroke="url(#le)" stroke-width="1.4"/>
+              <circle cx="26" cy="26" r="9" fill="#1D9E75" opacity="0.12"/><circle cx="26" cy="26" r="5.5" fill="url(#lh)"/><circle cx="26" cy="26" r="2.2" fill="white" opacity="0.95"/>
+            </svg>
+            <span style="font-size:18px;font-weight:600;letter-spacing:-.3px;">Unvara</span>
+          </div>
+          <div class="login-title">Sign in</div>
+          <div class="login-sub">Sign in to continue to Unvara.</div>
+          <div class="form-group"><label class="form-label">Username</label><input class="form-input"></div>
+          <div class="form-group"><label class="form-label">Password</label><input class="form-input" type="password"></div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;padding:10px 14px;">Sign in →</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<!-- STATUS BAR — sem bola, tudo a verde -->
+<div class="statusbar" id="statusbar">
+  <span>01:05:09 UTC</span>
+  <span class="sb-sep">·</span>
+  <span><span class="sb-label">WireGuard</span> Active</span>
+  <span class="sb-sep">·</span>
+  <span><span class="sb-label">Internet</span> Connected</span>
+  <span class="sb-sep">·</span>
+  <span><span class="sb-label">CPU</span> 0.4%</span>
+  <span class="sb-sep">·</span>
+  <span><span class="sb-label">RAM</span> 5.5%</span>
+  <span class="sb-sep">·</span>
+  <span><span class="sb-label">Disk</span> 2.4%</span>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- INSTRUÇÕES PARA O CLAUDE CODE                                   -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!--
+╔══════════════════════════════════════════════════════════════════╗
+║  INSTRUÇÕES PARA O CLAUDE CODE — UNVARA UI REVAMP                ║
+╠══════════════════════════════════════════════════════════════════╣
+║                                                                  ║
+║  OBJECTIVO: Aplicar este design ao site existente em             ║
+║  Jinja2 + CSS (FastAPI/Uvicorn) sem alterar lógica Python.       ║
+║                                                                  ║
+║  FICHEIROS ESTÁTICOS                                             ║
+║  Criar directório: basehub/static/                               ║
+║  Adicionar:                                                       ║
+║    - basehub/static/logo.svg     (logo horizontal dark)          ║
+║    - basehub/static/favicon.svg  (ícone 32x32 com fundo dark)    ║
+║    - basehub/static/favicon.ico  (ICO multi-size: 16/32/48/256)  ║
+║    - basehub/static/style.css    (CSS deste mockup)              ║
+║                                                                  ║
+║  LOGO SVG — copiar de unvara-logo.svg (ficheiro entregue).       ║
+║  Usar inline nos templates ou como <img src="/static/logo.svg">  ║
+║                                                                  ║
+║  FAVICON — no <head> de base.html (ou layout base):             ║
+║    <link rel="icon" type="image/svg+xml"                         ║
+║          href="/static/favicon.svg">                             ║
+║    <link rel="icon" type="image/x-icon"                          ║
+║          href="/static/favicon.ico">                             ║
+║  (SVG serve browsers modernos; ICO é fallback)                   ║
+║                                                                  ║
+║  FONTE — adicionar no <head>:                                    ║
+║    <link rel="preconnect"                                        ║
+║          href="https://fonts.googleapis.com">                    ║
+║    <link href="https://fonts.googleapis.com/css2?               ║
+║          family=Sora:wght@300;400;500;600&display=swap"          ║
+║          rel="stylesheet">                                       ║
+║                                                                  ║
+║  PALETA DE CORES (CSS variables):                                ║
+║    --bg:      #060F1E   (fundo principal)                        ║
+║    --bg2:     #0C1A2E   (fundo secundário / statusbar)           ║
+║    --border:  rgba(30,58,95,0.6)                                 ║
+║    --border2: rgba(29,158,117,0.2) (hover/accent)                ║
+║    --text:    #E2EAF4                                            ║
+║    --text2:   #6B88A8   (texto secundário)                       ║
+║    --text3:   #3A5470   (texto apagado / labels)                 ║
+║    --teal:    #1D9E75   (accent primário / botões)               ║
+║    --teal2:   #5DCAA5   (accent claro / estados ok)              ║
+║    --amber:   #EF9F27   (alertas / avisos)                       ║
+║    --red:     #E05252   (erros / danger)                         ║
+║    --glass:   rgba(12,26,46,0.7) (cards com blur)               ║
+║                                                                  ║
+║  STATUS BAR                                                      ║
+║    - Remover bola verde                                           ║
+║    - Todo o texto a var(--teal2)                                 ║
+║    - Labels (WireGuard, Internet, CPU...) a var(--text3)         ║
+║                                                                  ║
+║  NODE CARDS (página Nodes)                                       ║
+║    - Adicionar linha divisória antes de Version e Containers     ║
+║    - Mostrar: CPU%, RAM%, Disk%, Version, Containers running     ║
+║    - Remover "dias a correr" dos containers — info está          ║
+║      no Node Detail                                              ║
+║                                                                  ║
+║  SECRETS — texto do Playbook Usage:                              ║
+║    "Secrets are injected as files on the target node at job      ║
+║    execution time. The value is decrypted in memory and written  ║
+║    to tmpfs — never to disk."                                    ║
+║    (segunda frase em bold — é informação de segurança crítica)   ║
+║                                                                  ║
+║  HTMX — não alterar nenhum atributo hx-* existente.             ║
+║  Apenas CSS e estrutura HTML dos templates.                      ║
+║                                                                  ║
+╚══════════════════════════════════════════════════════════════════╝
+-->
+
+<script>
+const tabNames = ['dashboard','nodes','node-detail','containers','runbooks','secrets','audit','login'];
+function show(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', tabNames[i]===name));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach((n,i) => {
+    const navNames = ['dashboard','nodes','containers','runbooks','secrets','audit'];
+    n.classList.toggle('active', navNames[i]===name);
+  });
+  document.getElementById('page-'+name).classList.add('active');
+  const isLogin = name==='login';
+  document.getElementById('sidebar').style.display = isLogin?'none':'flex';
+  document.getElementById('statusbar').style.display = isLogin?'none':'flex';
+}
+</script>
+</body>
+</html>

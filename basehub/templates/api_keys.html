@@ -60,22 +60,22 @@
       <tbody>
         {% for k in keys %}
         <tr>
-          <td style="color:#c9d1d9; font-family:'Courier New',monospace; font-size:13px;">{{ k.name }}</td>
-          <td style="color:#8b949e; font-size:12px;">{{ k.created_by }}</td>
-          <td style="color:#8b949e; font-size:12px;">{{ k.created_at_fmt }}</td>
-          <td style="color:#8b949e; font-size:12px;">{{ k.last_used_at_fmt }}</td>
+          <td style="color:var(--text); font-family:'Courier New',monospace; font-size:13px;">{{ k.name }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ k.created_by }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ k.created_at_fmt }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ k.last_used_at_fmt }}</td>
           <td>
             {% if k.is_active %}
-            <span style="color:#3fb950; font-size:12px;">active</span>
+            <span style="color:var(--teal2); font-size:12px;">active</span>
             {% else %}
-            <span style="color:#6e7681; font-size:12px;">revoked</span>
+            <span style="color:var(--text3); font-size:12px;">revoked</span>
             {% endif %}
           </td>
           <td>
             <span id="key-err-{{ k.id }}" style="font-size:12px;"></span>
             {% if k.is_active %}
             <button class="btn-cancel"
-                    style="color:#f85149; font-size:12px;"
+                    style="color:var(--red); font-size:12px;"
                     hx-post="/settings/api-keys/{{ k.id }}/revoke"
                     hx-target="#key-err-{{ k.id }}"
                     hx-swap="innerHTML"
@@ -88,7 +88,7 @@
         {% endfor %}
         {% if not keys %}
         <tr>
-          <td colspan="6" style="color:#8b949e; font-size:13px; text-align:center; padding:24px;">
+          <td colspan="6" style="color:var(--text2); font-size:13px; text-align:center; padding:24px;">
             No API keys yet.
           </td>
         </tr>
@@ -98,10 +98,10 @@
   </div>
 
   <!-- usage hint -->
-  <div style="margin-top:20px; padding:14px 16px; background:#161b22; border-radius:6px; border:1px solid #30363d;">
-    <p style="color:#8b949e; font-size:12px; margin:0 0 8px; font-weight:600;">Usage</p>
-    <code style="color:#c9d1d9; font-size:12px; display:block; margin-bottom:6px;">curl -H "Authorization: Bearer &lt;key&gt;" http://&lt;host&gt;:7700/api/v1/nodes</code>
-    <p style="color:#6e7681; font-size:11px; margin:0;">Available endpoints: <code style="color:#8b949e;">GET /api/v1/nodes</code> &nbsp;·&nbsp; <code style="color:#8b949e;">GET /api/v1/nodes/{name}</code></p>
+  <div style="margin-top:20px; padding:14px 16px; background:var(--bg2); border-radius:6px; border:1px solid var(--border-solid);">
+    <p style="color:var(--text2); font-size:12px; margin:0 0 8px; font-weight:600;">Usage</p>
+    <code style="color:var(--text); font-size:12px; display:block; margin-bottom:6px;">curl -H "Authorization: Bearer &lt;key&gt;" http://&lt;host&gt;:7700/api/v1/nodes</code>
+    <p style="color:var(--text3); font-size:11px; margin:0;">Available endpoints: <code style="color:var(--text2);">GET /api/v1/nodes</code> &nbsp;·&nbsp; <code style="color:var(--text2);">GET /api/v1/nodes/{name}</code></p>
   </div>
 
 </div>

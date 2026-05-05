@@ -78,8 +78,8 @@
       {% endif %}
       {% if ns.fail_count == 5 and not ns.burst_warned %}
       <tr>
-        <td colspan="6" style="background:#2d1f00; border-top:1px solid #d29922; border-bottom:1px solid #d29922;
-                                padding:6px 12px; font-size:12px; color:#d29922;">
+        <td colspan="6" style="background:rgba(239,159,39,0.08); border-top:1px solid rgba(239,159,39,0.35); border-bottom:1px solid rgba(239,159,39,0.35);
+                                padding:6px 12px; font-size:12px; color:var(--amber);">
           ⚠ Login burst detected — 5+ consecutive failures from {{ ns.last_ip }}
         </td>
       </tr>

@@ -1,20 +1,20 @@
-<div class="form-card" style="border-color:#f85149;">
-  <h3 style="margin-top:0; color:#f85149;">Preflight failed</h3>
+<div class="form-card" style="border-color:var(--red);">
+  <h3 style="margin-top:0; color:var(--red);">Preflight failed</h3>
   <p>This server cannot be onboarded as-is. Fix the issues below and try again.</p>
 
   <ul style="list-style:none; padding:0; margin:16px 0;">
     {% for c in checks %}
-    <li style="padding:8px 0; border-bottom:1px solid #21262d;">
+    <li style="padding:8px 0; border-bottom:1px solid var(--border-solid);">
       {% if c.severity == 'fail' %}
-        <span style="color:#f85149;">✗</span>
+        <span style="color:var(--red);">✗</span>
       {% elif c.severity == 'warn' %}
-        <span style="color:#d29922;">!</span>
+        <span style="color:var(--amber);">!</span>
       {% else %}
-        <span style="color:#3fb950;">✓</span>
+        <span style="color:var(--teal2);">✓</span>
       {% endif %}
       <strong>{{ c.name }}</strong> — {{ c.message }}
       {% if c.detail %}
-        <div style="color:#8b949e; font-size:12px; margin-left:20px; margin-top:4px;">
+        <div style="color:var(--text2); font-size:12px; margin-left:20px; margin-top:4px;">
           {{ c.detail }}
         </div>
       {% endif %}
@@ -22,7 +22,7 @@
     {% endfor %}
   </ul>
 
-  <p style="color:#8b949e; font-size:13px;">
+  <p style="color:var(--text2); font-size:13px;">
     Target: <code>{{ ip }}</code>
   </p>
 </div>

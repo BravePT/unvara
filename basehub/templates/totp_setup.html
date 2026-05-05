@@ -9,7 +9,7 @@
 <div class="section" style="max-width:520px;">
   <div class="form-card">
 
-    <p style="margin:0 0 20px; font-size:14px; color:#8b949e; line-height:1.6;">
+    <p style="margin:0 0 20px; font-size:14px; color:var(--text2); line-height:1.6;">
       Scan the QR code with your authenticator app (Google Authenticator, Authy, or similar),
       or add the secret key manually.
     </p>
@@ -17,36 +17,36 @@
     <div style="text-align:center; margin-bottom:20px;">
       <img src="data:image/png;base64,{{ qr_b64 }}"
            alt="QR code — scan with your authenticator app"
-           style="width:200px; height:200px; border-radius:8px; border:1px solid #30363d;">
+           style="width:200px; height:200px; border-radius:8px; border:1px solid var(--border-solid);">
       <p class="form-hint" style="margin-top:8px;">Scan with your authenticator app</p>
     </div>
 
     <details style="margin-bottom:20px;">
-      <summary style="font-size:12px; color:#8b949e; cursor:pointer; user-select:none; padding:4px 0;">
+      <summary style="font-size:12px; color:var(--text2); cursor:pointer; user-select:none; padding:4px 0;">
         Can't scan? Enter the key manually
       </summary>
       <div style="margin-top:12px;">
         <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
           <code id="secret-key"
-                style="flex:1; background:#161b22; border:1px solid #30363d; border-radius:6px;
-                       padding:10px 14px; font-size:14px; letter-spacing:.12em; color:#e6edf3;
+                style="flex:1; background:var(--bg2); border:1px solid var(--border-solid); border-radius:6px;
+                       padding:10px 14px; font-size:14px; letter-spacing:.12em; color:var(--text);
                        font-family:monospace; user-select:all;">{{ grouped_secret }}</code>
           <button type="button"
                   onclick="copyText('secret-key', this)"
-                  class="btn-secondary"
-                  style="white-space:nowrap; font-size:12px; padding:6px 12px;">Copy</button>
+                  class="btn-sm"
+                  style="white-space:nowrap;">Copy</button>
         </div>
         <p class="form-hint">Type: Time-based (TOTP) &nbsp;·&nbsp; Digits: 6 &nbsp;·&nbsp; Period: 30s</p>
       </div>
     </details>
 
-    <hr style="border:none; border-top:1px solid #30363d; margin:0 0 20px;">
+    <hr style="border:none; border-top:1px solid var(--border-solid); margin:0 0 20px;">
 
     {% if error %}
     <p class="msg-err" style="margin-bottom:16px">{{ error }}</p>
     {% endif %}
 
-    <p style="margin:0 0 14px; font-size:14px; color:#c9d1d9;">
+    <p style="margin:0 0 14px; font-size:14px; color:var(--text);">
       Once your authenticator shows a code, enter it below to confirm the setup.
     </p>
 
@@ -73,7 +73,7 @@
 
       <div class="form-actions" style="margin-top:20px; display:flex; gap:10px; align-items:center;">
         <button class="btn-primary" type="submit">Confirm and enable →</button>
-        <a href="/settings/account" style="font-size:13px; color:#8b949e;">Cancel</a>
+        <a href="/settings/account" style="font-size:13px; color:var(--text2);">Cancel</a>
       </div>
     </form>
 

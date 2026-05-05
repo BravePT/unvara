@@ -8,7 +8,7 @@
   <div style="display:flex; align-items:center; gap:12px; margin-top:10px;">
     <h1 class="page-title">{{ container.name }}</h1>
     <span class="status-{{ 'alive' if container.state == 'running' else 'unreachable' }}">{{ container.state }}</span>
-    <span style="color:#8b949e; font-size:12px;">on {{ node_name }}</span>
+    <span style="color:var(--text2); font-size:12px;">on {{ node_name }}</span>
   </div>
 </div>
 
@@ -25,15 +25,15 @@
         </tr>
         <tr>
           <td class="detail-key">ID</td>
-          <td style="font-family:'Courier New',monospace; font-size:12px; color:#8b949e;">{{ container.id }}</td>
+          <td style="font-family:'Courier New',monospace; font-size:12px; color:var(--text2);">{{ container.id }}</td>
         </tr>
         <tr>
           <td class="detail-key">Created</td>
-          <td style="color:#8b949e;">{{ container.created[:19].replace('T', ' ') }} UTC</td>
+          <td style="color:var(--text2);">{{ container.created[:19].replace('T', ' ') }} UTC</td>
         </tr>
         <tr>
           <td class="detail-key">Restart</td>
-          <td style="color:#8b949e;">{{ container.restart }}</td>
+          <td style="color:var(--text2);">{{ container.restart }}</td>
         </tr>
         {% if container.ports %}
         <tr>
@@ -93,7 +93,7 @@
             hx-post="/containers/{{ node_name }}/{{ container.name }}/start"
             hx-target="#ctrl-result" hx-swap="innerHTML">Start</button>
     {% endif %}
-    <button class="btn-sm" style="color:#f85149; border-color:#f85149;"
+    <button class="btn-sm" style="color:var(--red); border-color:var(--red);"
             hx-delete="/containers/{{ node_name }}/{{ container.name }}"
             hx-target="#ctrl-result" hx-swap="innerHTML"
             hx-confirm="Remove container {{ container.name }}? This cannot be undone.">Remove</button>
@@ -108,11 +108,11 @@
   <details>
     <summary class="section-label" style="cursor:pointer; user-select:none; list-style:none;">
       Environment Variables
-      <span style="color:#6e7681; font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; margin-left:6px;">
+      <span style="color:var(--text3); font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; margin-left:6px;">
         {{ container.env | length }} vars
       </span>
     </summary>
-    <pre style="margin-top:10px; font-size:11px; color:#8b949e; line-height:1.7; overflow-x:auto; background:#0d1117; border:1px solid #21262d; border-radius:6px; padding:12px;">{% for e in container.env %}{{ e }}
+    <pre style="margin-top:10px; font-size:11px; color:var(--text2); line-height:1.7; overflow-x:auto; background:var(--bg); border:1px solid var(--border-solid); border-radius:6px; padding:12px;">{% for e in container.env %}{{ e }}
 {% endfor %}</pre>
   </details>
 </div>
@@ -124,7 +124,7 @@
   <div class="section-header-row">
     <p class="section-label" style="margin-bottom:0;">
       Logs
-      <span style="font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; color:#6e7681; margin-left:6px;">last 100 lines · refreshes every 10s</span>
+      <span style="font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; color:var(--text3); margin-left:6px;">last 100 lines · refreshes every 10s</span>
     </p>
   </div>
   <div id="container-logs-wrap"

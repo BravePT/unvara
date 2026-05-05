@@ -121,7 +121,7 @@ function setActiveTab(btn) {
         {% if reachable and live and live.version and live.version != "unknown" %}
         <tr>
           <td class="detail-key">Version</td>
-          <td style="color:#c9d1d9;">v{{ live.version }}</td>
+          <td style="color:var(--text);">v{{ live.version }}</td>
         </tr>
         {% endif %}
         <tr>
@@ -143,7 +143,7 @@ function setActiveTab(btn) {
             <p class="role-note">Changing role does not stop running containers.</p>
             {% else %}
             <span class="role-badge">{{ node.role }}</span>
-            {% if node.is_leader %}<span style="color:#8b949e; font-size:11px; margin-left:6px;">(leader — locked)</span>{% endif %}
+            {% if node.is_leader %}<span style="color:var(--text2); font-size:11px; margin-left:6px;">(leader — locked)</span>{% endif %}
             {% endif %}
           </td>
         </tr>
@@ -152,44 +152,44 @@ function setActiveTab(btn) {
           <td class="detail-key">Docker</td>
           <td>
             {% if live.docker_installed %}
-            <span style="color:#3fb950;">Installed</span>
-            {% if live.docker_version %}<span style="color:#8b949e; font-size:11px; margin-left:6px;">{{ live.docker_version }}</span>{% endif %}
+            <span style="color:var(--teal2);">Installed</span>
+            {% if live.docker_version %}<span style="color:var(--text2); font-size:11px; margin-left:6px;">{{ live.docker_version }}</span>{% endif %}
             {% else %}
-            <span style="color:#8b949e;">Not installed</span>
+            <span style="color:var(--text2);">Not installed</span>
             {% endif %}
           </td>
         </tr>
         <tr>
           <td class="detail-key">Containers</td>
           <td>
-            <span style="color:#c9d1d9;">{{ live.container_count }} running</span>
-            <a href="/containers" style="color:#58a6ff; font-size:11px; margin-left:10px;">View →</a>
+            <span style="color:var(--text);">{{ live.container_count }} running</span>
+            <a href="/containers" style="color:var(--teal2); font-size:11px; margin-left:10px;">View →</a>
           </td>
         </tr>
         {% endif %}
         <tr>
           <td class="detail-key">Runbooks</td>
           <td>
-            <span style="color:#c9d1d9;">{{ runbook_count }} job{{ 's' if runbook_count != 1 else '' }} run</span>
+            <span style="color:var(--text);">{{ runbook_count }} job{{ 's' if runbook_count != 1 else '' }} run</span>
             {% if session.r == "admin" %}
-            <a href="/runbooks" style="color:#58a6ff; font-size:11px; margin-left:10px;">View →</a>
+            <a href="/runbooks" style="color:var(--teal2); font-size:11px; margin-left:10px;">View →</a>
             {% endif %}
           </td>
         </tr>
         <tr>
           <td class="detail-key">Registered</td>
-          <td style="color:#8b949e;">{{ node.registered_at }}</td>
+          <td style="color:var(--text2);">{{ node.registered_at }}</td>
         </tr>
         <tr>
           <td class="detail-key">Last Seen</td>
-          <td style="color:#8b949e;">{{ node.last_seen }}</td>
+          <td style="color:var(--text2);">{{ node.last_seen }}</td>
         </tr>
         {% if job_id %}
         <tr>
           <td class="detail-key">Onboarding Job</td>
           <td>
             <a href="/nodes/job/{{ job_id }}/log"
-               style="color:#58a6ff; font-size:11px; font-family:'Courier New',monospace;">
+               style="color:var(--teal2); font-size:11px; font-family:'Courier New',monospace;">
               {{ job_id }}
             </a>
           </td>
@@ -225,7 +225,7 @@ function setActiveTab(btn) {
        hx-get="/nodes/{{ node.name }}/diagnostics"
        hx-trigger="revealed"
        hx-swap="innerHTML">
-    <p style="color:#8b949e; font-size:13px;">Loading…</p>
+    <p style="color:var(--text2); font-size:13px;">Loading…</p>
   </div>
 </div>
 <script>

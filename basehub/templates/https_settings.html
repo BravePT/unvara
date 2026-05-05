@@ -13,12 +13,12 @@
 {% else %}
 
 {% if pending == 'enable' %}
-<div class="form-warn" style="border-color:#3fb950; color:#3fb950;">
+<div class="form-warn" style="border-color:var(--teal2); color:var(--teal2);">
   HTTPS setup is running in the background. Nginx is being configured and a certificate is being issued for <strong>{{ domain }}</strong>.<br>
   The service will restart automatically in a few seconds — reconnect via <strong>https://{{ domain }}:7700</strong>.
 </div>
 {% elif pending == 'disable' %}
-<div class="form-warn" style="border-color:#d29922; color:#d29922;">
+<div class="form-warn" style="border-color:var(--amber); color:var(--amber);">
   Disabling HTTPS. The service will restart automatically in a few seconds — reconnect via <strong>http://{{ domain }}:7700</strong>.
 </div>
 {% endif %}
@@ -38,7 +38,7 @@
   <div style="padding:16px 0; display:flex; align-items:center; gap:16px;">
     {% if https_enabled %}
     <span class="status-alive">HTTPS enabled</span>
-    <span style="color:#8b949e; font-size:13px;">{{ domain }}</span>
+    <span style="color:var(--text2); font-size:13px;">{{ domain }}</span>
     {% else %}
     <span class="status-unreachable">HTTP only</span>
     {% endif %}
@@ -95,7 +95,7 @@
     <p class="section-label">Disable HTTPS</p>
   </div>
   <div class="form-card" style="margin-top:12px;">
-    <p style="color:#8b949e; font-size:13px; margin-bottom:16px;">
+    <p style="color:var(--text2); font-size:13px; margin-bottom:16px;">
       This will stop nginx, close port 80, and revert the service to HTTP on port 7700.
       The Let's Encrypt certificate files are not deleted.
     </p>
@@ -103,7 +103,7 @@
           onsubmit="return confirm('Disable HTTPS and revert to HTTP on port 7700?')">
       <input type="hidden" name="_csrf" value="{{ csrf_token(request) }}">
       <div class="form-actions">
-        <button class="btn-cancel" style="color:#f85149;" type="submit">Disable HTTPS</button>
+        <button class="btn-cancel" style="color:var(--red);" type="submit">Disable HTTPS</button>
       </div>
     </form>
   </div>

@@ -4,7 +4,7 @@
      hx-swap="outerHTML">
 
   <div class="node-card-header">
-    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
       <span class="status-dot {% if node.reachable %}alive{% else %}unreachable{% endif %}"></span>
       <a href="/nodes/{{ node.name }}" class="node-card-name">{{ node.name }}</a>
       {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
@@ -14,67 +14,55 @@
   </div>
 
   {% if node.reachable %}
-  <div class="node-card-metrics">
 
-    <div class="metric-row">
-      <span class="metric-label">CPU</span>
-      <span class="metric-value">{{ node.cpu_percent }}%</span>
-    </div>
-    <div class="progress">
-      <div class="progress-fill {% if node.cpu_percent >= 90 %}crit{% elif node.cpu_percent >= 70 %}warn{% endif %}"
-           style="width: {{ node.cpu_percent | min(100) }}%"></div>
-    </div>
-
-    <div class="metric-row">
-      <span class="metric-label">RAM</span>
-      <span class="metric-value">{{ node.ram.used_gb }} / {{ node.ram.total_gb }} GB</span>
-    </div>
-    <div class="progress">
-      <div class="progress-fill {% if node.ram.percent >= 90 %}crit{% elif node.ram.percent >= 70 %}warn{% endif %}"
-           style="width: {{ node.ram.percent | min(100) }}%"></div>
-    </div>
-
-    <div class="metric-row">
-      <span class="metric-label">Disk</span>
-      <span class="metric-value">{{ node.disk.used_gb }} / {{ node.disk.total_gb }} GB</span>
-    </div>
-    <div class="progress">
-      <div class="progress-fill {% if node.disk.percent >= 90 %}crit{% elif node.disk.percent >= 70 %}warn{% endif %}"
-           style="width: {{ node.disk.percent | min(100) }}%"></div>
-    </div>
-
-    <div class="node-card-uptime">↑ {{ node.uptime }}</div>
-
-    {% if node.role == "compute" and node.docker_installed %}
-    <div class="node-card-containers">
-      <a href="/containers" style="color:#8b949e; text-decoration:none; font-size:11px;">
-        {{ node.container_count }} container{% if node.container_count != 1 %}s{% endif %} running
-      </a>
-    </div>
-    {% endif %}
-
-    {% if node.sparkline and node.sparkline | length > 1 %}
-    <div class="sparkline-wrap">
-      <svg class="sparkline-svg" viewBox="0 0 {{ node.sparkline | length }} 100"
-           preserveAspectRatio="none" aria-hidden="true">
-        <polyline points="{{ node.sparkline | sparkline_points }}"
-                  fill="none" stroke="#58a6ff" stroke-width="3"
-                  stroke-linejoin="round" stroke-linecap="round"/>
-      </svg>
-    </div>
-    {% endif %}
-
-    <div class="node-version-row">
-      {% if not node.version or node.version == "unknown" %}
-        <span class="node-version outdated"><span class="update-badge">⚠ Update available</span></span>
-      {% elif node.version == current_version %}
-        <span class="node-version">v{{ node.version }}</span>
-      {% else %}
-        <span class="node-version outdated">v{{ node.version }} <span class="update-badge">⚠ Update available</span></span>
-      {% endif %}
-    </div>
-
+  {% if node.sparkline and node.sparkline | length > 1 %}
+  <div class="sparkline-wrap">
+    <svg class="sparkline-svg" viewBox="0 0 {{ node.sparkline | length }} 100"
+         preserveAspectRatio="none" aria-hidden="true">
+      <polyline points="{{ node.sparkline | sparkline_points }}"
+                fill="none" stroke="#1D9E75" stroke-width="3"
+                stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
   </div>
+  {% endif %}
+
+  <div class="nc-row">
+    <span class="nc-label">CPU</span>
+    <span class="nc-val {% if node.cpu_percent >= 70 %}w{% else %}g{% endif %}">{{ node.cpu_percent }}%</span>
+  </div>
+  <div class="nc-row">
+    <span class="nc-label">RAM</span>
+    <span class="nc-val {% if node.ram.percent >= 70 %}w{% endif %}">{{ node.ram.percent }}%</span>
+  </div>
+  <div class="nc-row">
+    <span class="nc-label">Disk</span>
+    <span class="nc-val {% if node.disk.percent >= 70 %}w{% endif %}">{{ node.disk.percent }}%</span>
+  </div>
+
+  <hr class="nc-divider">
+
+  <div class="nc-row">
+    <span class="nc-label">Version</span>
+    <span class="nc-val" style="font-size:10.5px;color:var(--text3);">
+      {% if not node.version or node.version == "unknown" %}
+        <span style="color:var(--amber);">⚠ update</span>
+      {% elif node.version == current_version %}
+        {{ node.version }}
+      {% else %}
+        <span style="color:var(--amber);">{{ node.version }} ⚠</span>
+      {% endif %}
+    </span>
+  </div>
+
+  {% if node.role == "compute" and node.docker_installed %}
+  <div class="nc-row">
+    <span class="nc-label">Containers</span>
+    <a href="/containers" style="color:var(--teal2);text-decoration:none;font-size:12px;font-weight:500;">
+      {{ node.container_count }} running
+    </a>
+  </div>
+  {% endif %}
+
   {% else %}
   <div class="node-card-metrics node-card-unreachable-msg">
     Node unreachable

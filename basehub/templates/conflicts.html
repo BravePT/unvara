@@ -37,11 +37,11 @@
         {% for c in conflicts %}
         <tr>
           <td><strong>{{ c.peer_name }}</strong></td>
-          <td style="color:#8b949e;">{{ c.detected_at_fmt }}</td>
-          <td style="font-family:'Courier New',monospace; font-size:11px; color:#79c0ff;">
+          <td style="color:var(--text2);">{{ c.detected_at_fmt }}</td>
+          <td style="font-family:'Courier New',monospace; font-size:11px; color:var(--teal2);">
             v{{ c.leader_version }} &middot; {{ c.leader_hash_short }}…
           </td>
-          <td style="font-family:'Courier New',monospace; font-size:11px; color:#d29922;">
+          <td style="font-family:'Courier New',monospace; font-size:11px; color:var(--amber);">
             v{{ c.peer_version }} &middot; {{ c.peer_hash_short }}…
           </td>
           <td>
@@ -54,7 +54,7 @@
               </button>
             </form>
             {% else %}
-            <span style="color:#8b949e; font-size:12px;">Resolve on leader</span>
+            <span style="color:var(--text2); font-size:12px;">Resolve on leader</span>
             {% endif %}
           </td>
         </tr>

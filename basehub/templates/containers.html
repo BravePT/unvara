@@ -18,7 +18,7 @@
   </div>
 
   {% if not compute_nodes %}
-  <p style="color:#8b949e; font-size:13px; margin-top:12px;">No compute nodes available. Onboard a compute node first.</p>
+  <p style="color:var(--text2); font-size:13px; margin-top:12px;">No compute nodes available. Onboard a compute node first.</p>
   {% else %}
   <div id="deploy-panel" style="display:none; margin-top:16px;">
     <form hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
@@ -62,10 +62,10 @@
         <div>
           <label class="form-label">Placement</label>
           <div style="display:flex; gap:12px; align-items:center; margin-top:6px;">
-            <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
+            <label style="color:var(--text); font-size:13px; cursor:pointer;">
               <input type="radio" name="placement" value="auto" checked> Auto
             </label>
-            <label style="color:#c9d1d9; font-size:13px; cursor:pointer;">
+            <label style="color:var(--text); font-size:13px; cursor:pointer;">
               <input type="radio" name="placement" value="pin"> Pin to node
             </label>
             <select name="target_node" id="pin-select" class="role-select" style="display:none;">
@@ -111,11 +111,11 @@
   <div class="section-header-row">
     <p class="section-label" style="margin-bottom:0;">
       {{ node.name }}
-      <span style="color:#8b949e; font-size:12px; font-weight:400; text-transform:none; letter-spacing:0; margin-left:8px;">
+      <span style="color:var(--text2); font-size:12px; font-weight:400; text-transform:none; letter-spacing:0; margin-left:8px;">
         {{ containers | length }} container{% if containers | length != 1 %}s{% endif %}
       </span>
     </p>
-    <a href="/nodes/{{ node.name }}" style="color:#58a6ff; font-size:12px;">Node detail →</a>
+    <a href="/nodes/{{ node.name }}" style="color:var(--teal2); font-size:12px;">Node detail →</a>
   </div>
 
   {% if containers %}
@@ -135,17 +135,17 @@
         <tr>
           <td>
             <a href="/containers/{{ node.name }}/{{ c.name }}"
-               style="color:#c9d1d9; text-decoration:none; font-family:'Courier New',monospace; font-size:12px;">
+               style="color:var(--text); text-decoration:none; font-family:'Courier New',monospace; font-size:12px;">
               {{ c.name }}
             </a>
           </td>
-          <td style="color:#8b949e; font-size:12px;">{{ c.image }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ c.image }}</td>
           <td>
-            <span style="font-size:12px; color:{% if c.state == 'running' %}#3fb950{% else %}#6e7681{% endif %};">
+            <span style="font-size:12px; color:{% if c.state == 'running' %}var(--teal2){% else %}var(--text3){% endif %};">
               {{ c.status }}
             </span>
           </td>
-          <td style="color:#8b949e; font-size:11px; font-family:'Courier New',monospace; white-space:nowrap;">
+          <td style="color:var(--text2); font-size:11px; font-family:'Courier New',monospace; white-space:nowrap;">
             {{ c.ports or '—' }}
           </td>
           <td>
@@ -166,13 +166,13 @@
                       hx-swap="innerHTML">Start</button>
               {% endif %}
               <button class="btn-sm"
-                      style="color:#f85149; border-color:#f85149;"
+                      style="color:var(--red); border-color:var(--red);"
                       hx-delete="/containers/{{ node.name }}/{{ c.name }}"
                       hx-target="#r-{{ node.name }}-{{ c.name }}"
                       hx-swap="innerHTML"
                       hx-confirm="Remove container {{ c.name }}? This cannot be undone.">Remove</button>
             </div>
-            <span id="r-{{ node.name }}-{{ c.name }}" style="font-size:12px; color:#8b949e;"></span>
+            <span id="r-{{ node.name }}-{{ c.name }}" style="font-size:12px; color:var(--text2);"></span>
           </td>
         </tr>
         {% endfor %}
@@ -180,7 +180,7 @@
     </table>
   </div>
   {% else %}
-  <p style="color:#6e7681; font-size:13px; padding:4px 0;">No containers on this node.</p>
+  <p style="color:var(--text3); font-size:13px; padding:4px 0;">No containers on this node.</p>
   {% endif %}
 </div>
 {% endfor %}

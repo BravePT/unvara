@@ -27,11 +27,11 @@
       <tbody>
         {% for d in sys.disks %}
         <tr>
-          <td style="font-family:'Courier New',monospace; font-size:12px; color:#c9d1d9;">{{ d.mount }}</td>
-          <td style="color:#8b949e; font-size:12px;">{{ d.used_gb }} GB</td>
-          <td style="color:#8b949e; font-size:12px;">{{ d.total_gb }} GB</td>
+          <td style="font-family:'Courier New',monospace; font-size:12px; color:var(--text);">{{ d.mount }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ d.used_gb }} GB</td>
+          <td style="color:var(--text2); font-size:12px;">{{ d.total_gb }} GB</td>
           <td>
-            <span style="font-size:12px; color:{% if d.percent >= 90 %}#f85149{% elif d.percent >= 75 %}#d29922{% else %}#3fb950{% endif %};">
+            <span style="font-size:12px; color:{% if d.percent >= 90 %}var(--red){% elif d.percent >= 75 %}var(--amber){% else %}var(--teal2){% endif %};">
               {{ d.percent }}%
             </span>
           </td>
@@ -55,17 +55,17 @@
       <tbody>
         {% for p in procs %}
         <tr>
-          <td style="color:#6e7681; font-size:12px; font-family:'Courier New',monospace;">{{ p.pid }}</td>
-          <td style="color:#c9d1d9; font-size:12px; font-family:'Courier New',monospace;">{{ p.name }}</td>
-          <td style="font-size:12px; color:{% if p.cpu >= 80 %}#f85149{% elif p.cpu >= 40 %}#d29922{% else %}#8b949e{% endif %};">{{ p.cpu }}</td>
-          <td style="font-size:12px; color:{% if p.mem >= 20 %}#f85149{% elif p.mem >= 10 %}#d29922{% else %}#8b949e{% endif %};">{{ p.mem }}</td>
+          <td style="color:var(--text3); font-size:12px; font-family:'Courier New',monospace;">{{ p.pid }}</td>
+          <td style="color:var(--text); font-size:12px; font-family:'Courier New',monospace;">{{ p.name }}</td>
+          <td style="font-size:12px; color:{% if p.cpu >= 80 %}var(--red){% elif p.cpu >= 40 %}var(--amber){% else %}var(--text2){% endif %};">{{ p.cpu }}</td>
+          <td style="font-size:12px; color:{% if p.mem >= 20 %}var(--red){% elif p.mem >= 10 %}var(--amber){% else %}var(--text2){% endif %};">{{ p.mem }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p style="color:#6e7681; font-size:13px;">No process data available.</p>
+  <p style="color:var(--text3); font-size:13px;">No process data available.</p>
   {% endif %}
 </div>
 
@@ -83,23 +83,23 @@
         <tr>
           <td>
             <a href="/containers/{{ node_name }}/{{ c.name }}"
-               style="color:#c9d1d9; text-decoration:none; font-family:'Courier New',monospace; font-size:12px;">
+               style="color:var(--text); text-decoration:none; font-family:'Courier New',monospace; font-size:12px;">
               {{ c.name }}
             </a>
           </td>
-          <td style="color:#8b949e; font-size:12px;">{{ c.image }}</td>
+          <td style="color:var(--text2); font-size:12px;">{{ c.image }}</td>
           <td>
-            <span style="font-size:12px; color:{% if c.state == 'running' %}#3fb950{% elif c.state == 'exited' %}#6e7681{% else %}#d29922{% endif %};">
+            <span style="font-size:12px; color:{% if c.state == 'running' %}var(--teal2){% elif c.state == 'exited' %}var(--text3){% else %}var(--amber){% endif %};">
               {{ c.status }}
             </span>
           </td>
-          <td style="color:#8b949e; font-size:11px; font-family:'Courier New',monospace;">{{ c.ports or '—' }}</td>
+          <td style="color:var(--text2); font-size:11px; font-family:'Courier New',monospace;">{{ c.ports or '—' }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p style="color:#6e7681; font-size:13px;">No containers found.</p>
+  <p style="color:var(--text3); font-size:13px;">No containers found.</p>
   {% endif %}
 </div>
