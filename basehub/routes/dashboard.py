@@ -24,10 +24,10 @@ def _rel_time(ts) -> str:
     if diff < 60:
         return "just now"
     if diff < 3600:
-        return f"{diff // 60}m ago"
+        return f"{diff // 60}m"
     if diff < 86400:
-        return f"{diff // 3600}h ago"
-    return f"{diff // 86400}d ago"
+        return f"{diff // 3600}h"
+    return f"{diff // 86400}d"
 
 
 router = APIRouter()
@@ -156,15 +156,20 @@ async def dashboard_leader_metrics(request: Request) -> HTMLResponse:
 
 @router.get("/api/dashboard/leader-metrics-bar", response_class=HTMLResponse)
 async def dashboard_leader_metrics_bar(request: Request) -> HTMLResponse:
-    """Compact metrics for the status bar: CPU X% · RAM X% · Disk X%."""
+    """Compact metrics for the status bar: CPU/RAM/Disk + WG peer count."""
     info = _collect_node_info()
     cpu  = round(info.cpu_percent, 1)
     ram  = round(info.ram.percent, 1)
     disk = round(info.disk.percent, 1)
+    cfg = _load_config()
+    local_name = cfg.get("node_name", "")
+    all_nodes = database.get_nodes()
+    peers = sum(1 for n in all_nodes if n.get("wg_ip") and n.get("name") != local_name)
     return HTMLResponse(
-        f'CPU <span class="dash-bar-ok">{cpu}%</span> · '
-        f'RAM <span class="dash-bar-ok">{ram}%</span> · '
-        f'Disk <span class="dash-bar-ok">{disk}%</span>'
+        f'<span class="sb-label">CPU</span> {cpu}% · '
+        f'<span class="sb-label">RAM</span> {ram}% · '
+        f'<span class="sb-label">Disk</span> {disk}% · '
+        f'<span class="sb-label">Peers</span> {peers}'
     )
 
 

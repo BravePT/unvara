@@ -5,6 +5,7 @@
 
 <div class="page-header">
   <h1 class="page-title">Containers</h1>
+  <p class="page-subtitle">Deploy and manage Docker containers across compute nodes</p>
 </div>
 
 <!-- ── deploy form ──────────────────────────────────────────────── -->
@@ -13,7 +14,7 @@
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0;">
     <p class="section-label" style="margin-bottom:0;">Deploy Container</p>
     {% if compute_nodes %}
-    <button type="button" id="deploy-toggle" class="btn-sm" onclick="toggleDeploy()">＋ Deploy Container</button>
+    <button type="button" id="deploy-toggle" class="btn-action" onclick="toggleDeploy()">＋ Deploy Container</button>
     {% endif %}
   </div>
 

@@ -2,10 +2,13 @@
 <div class="dash-list">
   {% for c in containers %}
   <div class="dash-list-row">
-    <a href="/containers/{{ c.node }}/{{ c.name }}" class="dash-list-name">{{ c.name }}</a>
-    <span class="dash-list-node">{{ c.node }}</span>
-    <span class="dash-list-status {% if 'Up' in c.status %}dash-list-status--up{% endif %}">
-      {{ c.status | truncate(22, killwords=True, end='…') }}
+    <div style="min-width:0; flex:1;">
+      <a href="/containers/{{ c.node }}/{{ c.name }}" class="dash-list-name" style="display:block; max-width:none;">{{ c.name }}</a>
+      <span class="dash-list-node" style="display:block; margin-top:1px;">{{ c.node }}</span>
+    </div>
+    {% set s = c.status | lower %}
+    <span class="dash-list-status {% if 'up' in s %}dash-list-status--up{% elif 'restart' in s %}dash-list-status--restart{% else %}dash-list-status--down{% endif %}" style="flex-shrink:0;">
+      {% if 'up' in s %}up{% elif 'restart' in s %}restarting{% else %}down{% endif %}
     </span>
   </div>
   {% endfor %}

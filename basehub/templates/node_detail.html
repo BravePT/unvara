@@ -201,25 +201,23 @@ function setActiveTab(btn) {
 
   <!-- action bar -->
   {% if session.r == "admin" and reachable %}
-  <div style="margin-top:14px;">
-    <a href="/runbooks?node={{ node.name }}" class="btn-sm" style="text-decoration:none;">
+  <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+    <button id="runbook-toggle-btn" type="button" onclick="toggleRunbook()" class="btn-refresh" style="text-align:left;">
       ▶ Run Runbook on this node
-    </a>
+    </button>
+    <button id="diag-toggle-btn" type="button" onclick="toggleDiag()" class="btn-refresh" style="text-align:left;">
+      ▶ Diagnostics
+    </button>
   </div>
-  {% endif %}
-</div>
-
-<!-- ── diagnostics (collapsible) ───────────────────────────────── -->
-
-{% if reachable %}
-<div class="section">
-  <button id="diag-toggle-btn"
-          type="button"
-          onclick="toggleDiag()"
-          class="btn-refresh"
-          style="text-align:left;">
-    ▶ Diagnostics
-  </button>
+  <div id="runbook-content" style="display:none; margin-top:12px;">
+    <div style="background:var(--glass); border:1px solid var(--border); border-radius:8px; padding:16px;">
+      <p style="color:var(--text2); font-size:13px; margin-bottom:12px;">
+        Launch a playbook against <strong style="color:var(--text);">{{ node.name }}</strong>.
+        The node will be pre-selected on the Runbooks page.
+      </p>
+      <a href="/runbooks?node={{ node.name }}" class="btn-action">▶ Open Runbooks for this node →</a>
+    </div>
+  </div>
   <div id="diag-content"
        style="display:none; margin-top:12px;"
        hx-get="/nodes/{{ node.name }}/diagnostics"
@@ -227,17 +225,40 @@ function setActiveTab(btn) {
        hx-swap="innerHTML">
     <p style="color:var(--text2); font-size:13px;">Loading…</p>
   </div>
+  {% elif reachable %}
+  <div style="margin-top:14px;">
+    <button id="diag-toggle-btn" type="button" onclick="toggleDiag()" class="btn-refresh" style="text-align:left;">
+      ▶ Diagnostics
+    </button>
+    <div id="diag-content"
+         style="display:none; margin-top:12px;"
+         hx-get="/nodes/{{ node.name }}/diagnostics"
+         hx-trigger="revealed"
+         hx-swap="innerHTML">
+      <p style="color:var(--text2); font-size:13px;">Loading…</p>
+    </div>
+  </div>
+  {% endif %}
 </div>
+
 <script>
+function toggleRunbook() {
+  var content = document.getElementById('runbook-content');
+  var btn = document.getElementById('runbook-toggle-btn');
+  if (!content) return;
+  var visible = content.style.display !== 'none';
+  content.style.display = visible ? 'none' : '';
+  btn.textContent = visible ? '▶ Run Runbook on this node' : '▼ Run Runbook on this node';
+}
 function toggleDiag() {
   var content = document.getElementById('diag-content');
   var btn = document.getElementById('diag-toggle-btn');
+  if (!content) return;
   var visible = content.style.display !== 'none';
   content.style.display = visible ? 'none' : '';
   btn.textContent = visible ? '▶ Diagnostics' : '▼ Diagnostics';
 }
 </script>
-{% endif %}
 
 {% if not reachable %}
 <div class="remove-node-section">

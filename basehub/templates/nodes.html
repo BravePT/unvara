@@ -3,9 +3,17 @@
 
 {% block content %}
 
-<div class="page-header">
-  <h1 class="page-title">Nodes</h1>
-  <p class="page-subtitle">All known nodes in the cluster</p>
+<div class="page-header" style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px;">
+  <div>
+    <h1 class="page-title">Nodes</h1>
+    <p class="page-subtitle">All known nodes in the cluster</p>
+  </div>
+  {% if session.r == "admin" %}
+  <button id="btn-add-node" class="btn-action"
+          onclick="document.getElementById('add-node-form').style.display='block'; this.style.display='none';">
+    ＋ Add Node
+  </button>
+  {% endif %}
 </div>
 
 <!-- ── cluster node cards ─────────────────────────────────────────── -->
@@ -39,12 +47,8 @@
 
 <!-- ── add node form ──────────────────────────────────────────────── -->
 
+{% if session.r == "admin" %}
 <div class="section">
-  <button id="btn-add-node" class="btn-refresh"
-          onclick="document.getElementById('add-node-form').style.display='block'; this.style.display='none';">
-    ＋ Add Node
-  </button>
-
   <div id="add-node-form" style="display:none;">
     <div class="form-card">
 
@@ -110,6 +114,7 @@
     <div id="onboarding-result" style="margin-top:16px"></div>
   </div>
 </div>
+{% endif %}
 
 <script>
   function togglePw(fieldId, btn) {
