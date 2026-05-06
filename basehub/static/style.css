@@ -84,6 +84,10 @@ body {
   gap: 9px;
 }
 
+.sidebar-logo a {
+  display: block;
+}
+
 .sidebar-logo-img {
   width: 100%;
   height: auto;
@@ -1565,8 +1569,7 @@ body {
   color: var(--text);
   text-decoration: none;
   font-weight: 500;
-  flex-shrink: 0;
-  max-width: 120px;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
