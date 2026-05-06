@@ -35,6 +35,8 @@ _BLOCKED_VOLUME_PREFIXES = (
     "/dev",
     "/opt/unvara",
     "/run/unvara",
+    "/var/run/docker.sock",
+    "/",
 )
 
 
