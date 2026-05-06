@@ -1674,6 +1674,8 @@ body {
   font-family: 'Courier New', monospace;
   margin-left: auto;
   flex-shrink: 0;
+  min-width: 48px;
+  text-align: right;
 }
 
 /* ── container logs ──────────────────────────────────── */
