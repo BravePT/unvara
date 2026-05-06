@@ -166,10 +166,10 @@ async def dashboard_leader_metrics_bar(request: Request) -> HTMLResponse:
     all_nodes = database.get_nodes()
     peers = sum(1 for n in all_nodes if n.get("wg_ip") and n.get("name") != local_name)
     return HTMLResponse(
-        f'<span class="sb-label">CPU</span> {cpu}% · '
-        f'<span class="sb-label">RAM</span> {ram}% · '
-        f'<span class="sb-label">Disk</span> {disk}% · '
-        f'<span class="sb-label">Peers</span> {peers}'
+        f'<span class="sb-label">CPU</span> <span class="dash-bar-ok">{cpu}%</span> · '
+        f'<span class="sb-label">RAM</span> <span class="dash-bar-ok">{ram}%</span> · '
+        f'<span class="sb-label">Disk</span> <span class="dash-bar-ok">{disk}%</span> · '
+        f'<span class="sb-label">Peers</span> <span class="dash-bar-ok">{peers}</span>'
     )
 
 

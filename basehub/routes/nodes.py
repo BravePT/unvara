@@ -91,7 +91,10 @@ async def nodes_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(
         request=request,
         name="nodes.html",
-        context={"nodes": nodes},
+        context={
+            "nodes": nodes,
+            "session": getattr(request.state, "session_user", {}),
+        },
     )
 
 

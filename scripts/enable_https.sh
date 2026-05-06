@@ -44,6 +44,11 @@ if [[ "${ACTION}" == "disable" ]]; then
     echo "Closing port 80..."
     ufw delete allow 80/tcp 2>/dev/null || true
 
+    echo "Removing certbot renewal hooks..."
+    rm -f /etc/letsencrypt/renewal-hooks/pre/unvara-stop-nginx.sh
+    rm -f /etc/letsencrypt/renewal-hooks/deploy/unvara-nginx.sh
+    rm -f /etc/letsencrypt/renewal-hooks/post/unvara-start-nginx.sh
+
     echo "Updating config..."
     _patch_config https_enabled false
     _patch_config https_action __remove__
@@ -118,13 +123,31 @@ rm -f /etc/nginx/sites-enabled/default
 echo "Testing nginx config..."
 nginx -t
 
-echo "Writing certbot renewal hook..."
+echo "Writing certbot renewal hooks..."
+mkdir -p /etc/letsencrypt/renewal-hooks/pre
+mkdir -p /etc/letsencrypt/renewal-hooks/post
 mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+
+# stop nginx before standalone challenge (frees port 80)
+cat > /etc/letsencrypt/renewal-hooks/pre/unvara-stop-nginx.sh <<'HOOK'
+#!/bin/bash
+systemctl stop nginx
+HOOK
+chmod +x /etc/letsencrypt/renewal-hooks/pre/unvara-stop-nginx.sh
+
+# start nginx after cert is deployed (nginx was stopped by pre-hook)
 cat > /etc/letsencrypt/renewal-hooks/deploy/unvara-nginx.sh <<'HOOK'
 #!/bin/bash
-systemctl reload nginx
+systemctl start nginx 2>/dev/null || systemctl reload nginx 2>/dev/null || true
 HOOK
 chmod +x /etc/letsencrypt/renewal-hooks/deploy/unvara-nginx.sh
+
+# safety net: ensure nginx is running regardless of success/failure
+cat > /etc/letsencrypt/renewal-hooks/post/unvara-start-nginx.sh <<'HOOK'
+#!/bin/bash
+systemctl start nginx 2>/dev/null || true
+HOOK
+chmod +x /etc/letsencrypt/renewal-hooks/post/unvara-start-nginx.sh
 
 echo "Starting nginx..."
 systemctl enable nginx --quiet
