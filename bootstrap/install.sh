@@ -110,13 +110,13 @@ trap '_trap_exit' EXIT
 step() {
     _LOG+=("  ${BOLD}${CYAN}→${RESET}  $*")
     _log_file "  →  $*"
-    [[ "$_AUTO" == "false" ]] && echo -e "  ${BOLD}${CYAN}→${RESET}  $*"
+    if [[ "$_AUTO" == "false" ]]; then echo -e "  ${BOLD}${CYAN}→${RESET}  $*"; fi
 }
 
 ok() {
     _LOG+=("  ${GREEN}✓${RESET}  $*")
     _log_file "  ✓  $*"
-    [[ "$_AUTO" == "false" ]] && echo -e "  ${GREEN}✓${RESET}  $*"
+    if [[ "$_AUTO" == "false" ]]; then echo -e "  ${GREEN}✓${RESET}  $*"; fi
 }
 
 warn() {
