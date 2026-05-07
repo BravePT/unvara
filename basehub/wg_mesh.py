@@ -34,6 +34,18 @@ async def _cleanup_stale_wg_peers() -> None:
         logger.debug("wg_cleanup: no WG peers in DB — skipping stale peer check")
         return
 
+    # If the DB contains only the local node, the cluster state push from the
+    # leader hasn't arrived yet. All WG peers in the interface (brave, standbys)
+    # would appear stale and get removed, killing the tunnel. Skip until the
+    # sync arrives and the DB has at least one remote peer.
+    try:
+        my_wg_ip = _load_config().get("wg_ip", "")
+    except Exception:
+        my_wg_ip = ""
+    if my_wg_ip and all(p.get("wg_ip") == my_wg_ip for p in database.get_wg_peers()):
+        logger.debug("wg_cleanup: DB has only local node — skipping stale peer check")
+        return
+
     try:
         result = await asyncio.to_thread(
             subprocess.run,

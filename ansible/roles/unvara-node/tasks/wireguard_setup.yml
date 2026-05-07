@@ -83,7 +83,7 @@
     body_format: json
     body:
       node_name: "{{ node_name }}"
-      node_ip: "{{ ansible_host }}"
+      node_ip: "{{ inventory_hostname }}"
       wg_ip: "{{ wg_ip }}"
       wg_public_key: "{{ wg_pubkey_result.stdout }}"
     status_code: 200
