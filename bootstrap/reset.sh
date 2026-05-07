@@ -65,11 +65,13 @@ else
     ok "nginx not running — skipped"
 fi
 
-# remove Unvara nginx site config
+# remove Unvara nginx site config and all three certbot hooks
 rm -f /etc/nginx/sites-enabled/unvara
 rm -f /etc/nginx/sites-available/unvara
+rm -f /etc/letsencrypt/renewal-hooks/pre/unvara-stop-nginx.sh
 rm -f /etc/letsencrypt/renewal-hooks/deploy/unvara-nginx.sh
-ok "nginx Unvara config removed"
+rm -f /etc/letsencrypt/renewal-hooks/post/unvara-start-nginx.sh
+ok "nginx Unvara config and certbot hooks removed"
 
 # ── 3. remove service files ────────────────────────────────────────────────────
 
@@ -158,6 +160,7 @@ ok "Firewall reset"
 step "Removing WireGuard..."
 systemctl stop wg-quick@wg0 2>/dev/null || true
 systemctl disable wg-quick@wg0 2>/dev/null || true
+ip link delete wg0 2>/dev/null || true   # safety net if wg-quick down failed
 rm -f /etc/wireguard/wg0.conf
 rm -rf /etc/wireguard/
 ok "WireGuard removed"

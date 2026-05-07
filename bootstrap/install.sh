@@ -20,7 +20,6 @@ REPO_BASEHUB="${SCRIPT_DIR}/../basehub"
 PYTHON_BIN="python3"
 REQUIRED_MAJOR=3
 REQUIRED_MINOR=10
-UNVARA_VERSION="0.4.0"
 BASEHUB_USER="unvara"
 BASEHUB_INSTALL_DIR="/opt/unvara"
 VENV_DIR="${BASEHUB_INSTALL_DIR}/venv"
@@ -45,15 +44,78 @@ banner() {
     echo "  ╚██████╔╝██║ ╚████║ ╚████╔╝ ██║  ██║██║  ██╗██║  ██║"
     echo "   ╚═════╝ ╚═╝  ╚═══╝  ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝"
     echo -e "${RESET}"
-    echo -e "  ${DIM}Bootstrap Installer  v${UNVARA_VERSION}${RESET}"
+    echo -e "  ${DIM}Beta Installer${RESET}"
     echo
 }
 
-step()    { echo -e "  ${BOLD}${CYAN}→${RESET}  $*"; }
-ok()      { echo -e "  ${GREEN}✓${RESET}  $*"; }
-warn()    { echo -e "  ${YELLOW}!${RESET}  $*"; }
-die()     { echo -e "  ${RED}✗${RESET}  ${BOLD}$*${RESET}" >&2; exit 1; }
-section() { echo; echo -e "  ${DIM}────────────────────────────────────────${RESET}"; echo -e "  ${BOLD}$*${RESET}"; echo; }
+# ── progress tracking ──────────────────────────────────────────────────────────
+
+_LOG=()           # all messages buffered for final log
+_PROG=0           # current automated section counter
+_PROG_TOTAL=9     # Python Tools Users Database Keys Files Service Firewall WireGuard
+_AUTO=false       # true after interactive setup completes
+_CUR_LABEL=""     # section label currently shown on the bar
+
+_redraw_bar() {
+    local label="${1:-}"
+    local pct=$(( _PROG * 20 / _PROG_TOTAL ))
+    [[ $pct -gt 20 ]] && pct=20
+    local bar=''
+    for (( i=0; i<pct; i++ )); do bar+='█'; done
+    for (( i=pct; i<20; i++ )); do bar+='░'; done
+    printf "\r  ${CYAN}${bar}${RESET}  ${DIM}%2d/%-2d${RESET}  %-42s" \
+           "$_PROG" "$_PROG_TOTAL" "$label"
+}
+
+_flush_log() {
+    printf "\n\n"
+    echo -e "  ${DIM}── Install log ──────────────────────────────────────────${RESET}"
+    local line
+    for line in "${_LOG[@]}"; do
+        echo -e "$line"
+    done
+    echo
+}
+
+step() {
+    _LOG+=("  ${BOLD}${CYAN}→${RESET}  $*")
+    [[ "$_AUTO" == "false" ]] && echo -e "  ${BOLD}${CYAN}→${RESET}  $*"
+}
+
+ok() {
+    _LOG+=("  ${GREEN}✓${RESET}  $*")
+    [[ "$_AUTO" == "false" ]] && echo -e "  ${GREEN}✓${RESET}  $*"
+}
+
+warn() {
+    _LOG+=("  ${YELLOW}!${RESET}  $*")
+    if [[ "$_AUTO" == "true" ]]; then
+        printf "\n  ${YELLOW}!${RESET}  $*\n"
+        _redraw_bar "$_CUR_LABEL"
+    else
+        echo -e "  ${YELLOW}!${RESET}  $*"
+    fi
+}
+
+die() {
+    if [[ "$_AUTO" == "true" ]]; then printf "\n"; fi
+    echo -e "  ${RED}✗${RESET}  ${BOLD}$*${RESET}" >&2
+    exit 1
+}
+
+section() {
+    _LOG+=("" "  ${BOLD}── $* ${RESET}${DIM}──────────────────────────────────────${RESET}")
+    if [[ "$_AUTO" == "true" ]]; then
+        _PROG=$(( _PROG + 1 ))
+        _CUR_LABEL="$*"
+        _redraw_bar "$*"
+    else
+        echo
+        echo -e "  ${DIM}────────────────────────────────────────${RESET}"
+        echo -e "  ${BOLD}$*${RESET}"
+        echo
+    fi
+}
 
 # ── node name ──────────────────────────────────────────────────────────────────
 
@@ -454,13 +516,6 @@ EOF
     chown root:"${BASEHUB_USER}" /etc/wireguard
     chmod 750 /etc/wireguard
 
-    # allow unvara to manage WireGuard and fix conf permissions without a password
-    cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
-unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/chown root\:unvara /etc/wireguard/wg0.conf, /bin/chmod 660 /etc/wireguard/wg0.conf
-SUDOERS
-    chmod 440 /etc/sudoers.d/unvara-wg
-    ok "WireGuard sudoers rule written"
-
     systemctl enable wg-quick@wg0 --quiet
     systemctl start wg-quick@wg0
     ok "WireGuard interface wg0 up at ${WG_IP}"
@@ -493,6 +548,17 @@ setup_firewall() {
     ufw --force enable
 
     ok "Firewall configured — ports 22, 7700, 51820 open"
+}
+
+# ── wireguard sudoers (written before service start so ExecStartPre succeeds) ──
+
+write_wg_sudoers() {
+    step "Writing WireGuard sudoers rule..."
+    cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
+unvara ALL=(root) NOPASSWD: /usr/bin/wg, /usr/bin/wg-quick, /bin/chown root\:unvara /etc/wireguard/wg0.conf, /bin/chmod 660 /etc/wireguard/wg0.conf
+SUDOERS
+    chmod 440 /etc/sudoers.d/unvara-wg
+    ok "WireGuard sudoers rule written"
 }
 
 # ── systemd service ────────────────────────────────────────────────────────────
@@ -558,24 +624,33 @@ enable_service() {
     systemctl start "$BASEHUB_SERVICE"
     ok "Service started"
 
-    echo -ne "  ${DIM}Waiting for BaseHub to come up"
     local i=0
     while [[ $i -lt 20 ]]; do
         if curl -sf "http://localhost:7700/health" >/dev/null 2>&1; then
-            echo -e "${RESET}"
             ok "Health check passed"
             return 0
         fi
-        echo -ne "."
+        if [[ "$_AUTO" == "true" ]]; then
+            _redraw_bar "Service  (waiting ${i}s…)"
+        else
+            [[ $i -eq 0 ]] && printf "  ${DIM}Waiting for BaseHub to come up"
+            printf "."
+        fi
         sleep 1
         i=$((i + 1))
     done
-    echo -e "${RESET}"
+    [[ "$_AUTO" == "false" ]] && echo -e "${RESET}"
     warn "BaseHub did not respond on port 7700 within 20s"
-    echo
-    echo -e "  ${DIM}── Service logs ──────────────────────────────────────${RESET}"
-    journalctl -u "$BASEHUB_SERVICE" -n 30 --no-pager 2>/dev/null || true
-    echo
+    _LOG+=("" "  ${DIM}── Service logs ──────────────────────────────────────${RESET}")
+    local journal_out
+    journal_out=$(journalctl -u "$BASEHUB_SERVICE" -n 30 --no-pager 2>/dev/null || true)
+    _LOG+=("$journal_out")
+    [[ "$_AUTO" == "false" ]] && {
+        echo
+        echo -e "  ${DIM}── Service logs ──────────────────────────────────────${RESET}"
+        echo "$journal_out"
+        echo
+    }
 }
 
 # ── success ────────────────────────────────────────────────────────────────────
@@ -584,7 +659,14 @@ print_success() {
     local HEALTH
     HEALTH=$(curl -sf "http://localhost:7700/health" 2>/dev/null || echo "")
 
-    echo
+    # Complete the progress bar at 100% then flush the install log
+    if [[ "$_AUTO" == "true" ]]; then
+        _PROG=$_PROG_TOTAL
+        _redraw_bar "Done"
+    fi
+    _flush_log
+
+    # Append startup journal to log output
     echo -e "  ${DIM}── Startup logs ──────────────────────────────────────${RESET}"
     journalctl -u "$BASEHUB_SERVICE" -n 25 --no-pager 2>/dev/null || true
 
@@ -624,6 +706,14 @@ main() {
     ask_cluster_position
     prompt_node_name
 
+    # ── switch to progress bar mode for all automated steps ────────────────────
+    echo
+    echo -e "  ${DIM}────────────────────────────────────────${RESET}"
+    echo -e "  ${BOLD}Installing${RESET}  ${DIM}(9 steps)${RESET}"
+    echo
+    _redraw_bar "Starting…"
+    _AUTO=true
+
     section "Python"
     ensure_python
     setup_venv
@@ -648,6 +738,7 @@ main() {
     section "Service"
     stop_existing_services
     set_hostname
+    write_wg_sudoers
     write_service_file
     enable_service
 
