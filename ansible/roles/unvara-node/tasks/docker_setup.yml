@@ -53,3 +53,8 @@
     name: docker
     enabled: true
     state: started
+
+- name: Restart Unvara service to pick up docker group membership
+  ansible.builtin.systemd:
+    name: "unvara-{{ node_name }}"
+    state: restarted

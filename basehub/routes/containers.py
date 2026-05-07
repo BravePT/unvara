@@ -62,7 +62,9 @@ def _validate_deploy_inputs(
     for v in volumes:
         host_path = v.split(":")[0] if ":" in v else v
         for blocked in _BLOCKED_VOLUME_PREFIXES:
-            if host_path.startswith(blocked):
+            if blocked == "/" and host_path == "/":
+                return f"Volume mount to {blocked} is not allowed"
+            elif blocked != "/" and host_path.startswith(blocked):
                 return f"Volume mount to {blocked} is not allowed"
     if restart_policy not in _VALID_RESTART:
         return f"Invalid restart policy: {restart_policy!r}"
