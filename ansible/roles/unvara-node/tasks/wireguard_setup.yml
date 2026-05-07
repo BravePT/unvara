@@ -1,7 +1,7 @@
 ---
 # Set up WireGuard on new node and register it with BaseHub 1.
 # Required extra-vars: wg_ip, basehub1_ip, basehub1_wg_ip,
-#                      basehub1_pubkey, basehub1_api, basehub1_token
+#                      basehub1_pubkey, basehub1_api, basehub1_api_local, basehub1_token
 
 - name: Install WireGuard tools
   ansible.builtin.apt:
@@ -76,7 +76,7 @@
 
 - name: Register this node with BaseHub 1
   ansible.builtin.uri:
-    url: "{{ basehub1_api }}/api/wg/peer"
+    url: "{{ basehub1_api_local }}/api/wg/peer"
     method: POST
     headers:
       Content-Type: "application/json"
@@ -89,6 +89,8 @@
     status_code: 200
     timeout: 15
   register: wg_register_result
+  delegate_to: localhost
+  connection: local
 
 - name: Fail if BaseHub 1 rejected WireGuard registration
   ansible.builtin.fail:

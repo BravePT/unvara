@@ -35,6 +35,11 @@ BASEHUB1_IP=""
 
 _LOG_FILE="/tmp/unvara-install-$(date +%s).log"
 
+# ── environment ─────────────────────────────────────────────────────────────────
+# Suppress interactive apt prompts and the Ubuntu 24.04 needrestart dialog.
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+
 # ── output helpers ─────────────────────────────────────────────────────────────
 
 banner() {
@@ -129,6 +134,7 @@ _trap_exit() {
     _flush_log
 }
 trap '_trap_exit' EXIT
+trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
 
 step() {
     _LOG+=("  ${BOLD}${CYAN}→${RESET}  $*")

@@ -66,11 +66,11 @@
 
 - name: De-register WireGuard peer from BaseHub 1
   ansible.builtin.uri:
-    url: "{{ basehub1_api }}/api/wg/peer/{{ node_name }}"
+    url: "{{ basehub1_api_local }}/api/wg/peer/{{ node_name }}"
     method: DELETE
-    headers:
-      X-Unvara-Token: "{{ basehub1_token }}"
     status_code: [200, 404]
     timeout: 10
+  delegate_to: localhost
+  connection: local
   ignore_errors: true
-  when: basehub1_api is defined and basehub1_api | length > 0
+  when: basehub1_api_local is defined and basehub1_api_local | length > 0

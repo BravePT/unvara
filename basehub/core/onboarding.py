@@ -179,6 +179,7 @@ def _run_job(job: OnboardingJob, password: str) -> None:
 
         config              = _load_config()
         basehub1_api        = f"http://{config.get('node_ip', '127.0.0.1')}:7700"
+        basehub1_api_local  = "http://127.0.0.1:7700"
         basehub1_pubkey     = _read_wg_pubkey()
         basehub1_token      = _read_auth_token()
 
@@ -242,8 +243,9 @@ def _run_job(job: OnboardingJob, password: str) -> None:
                 "basehub1_ip":      config.get("node_ip", ""),
                 "basehub1_wg_ip":   "10.99.0.1",
                 "basehub1_pubkey":  basehub1_pubkey,
-                "basehub1_api":     basehub1_api,
-                "basehub1_token":   basehub1_token,
+                "basehub1_api":       basehub1_api,
+                "basehub1_api_local": basehub1_api_local,
+                "basehub1_token":     basehub1_token,
                 "hmac_secret":      new_node_secret,
                 "hmac_peer_map":    json.dumps(peer_map),
                 "session_secret":   session_secret,
