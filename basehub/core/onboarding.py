@@ -177,6 +177,18 @@ def _run_job(job: OnboardingJob, password: str) -> None:
         if not ssh_public_keys:
             raise RuntimeError("No SSH public keys configured — complete setup first")
 
+        # Always include the Ansible runbook key so the target node accepts SSH
+        # connections from this leader for runbook execution.
+        ansible_pub_key = ""
+        try:
+            ansible_pub_path = Path("/opt/unvara/data/id_unvara.pub")
+            if ansible_pub_path.exists():
+                ansible_pub_key = ansible_pub_path.read_text().strip()
+                if ansible_pub_key and ansible_pub_key not in ssh_public_keys:
+                    ssh_public_keys = ssh_public_keys + "\n" + ansible_pub_key
+        except Exception as exc:
+            logger.warning(f"[{job.job_id}] Could not read id_unvara.pub: {exc}")
+
         config              = _load_config()
         basehub1_api        = f"http://{config.get('node_ip', '127.0.0.1')}:7700"
         basehub1_api_local  = "http://127.0.0.1:7700"
@@ -239,6 +251,7 @@ def _run_job(job: OnboardingJob, password: str) -> None:
                 "node_id":          node_id,
                 "node_role":        job.node_role,
                 "ssh_public_keys":  ssh_public_keys,
+                "ansible_pub_key":  ansible_pub_key,
                 "wg_ip":            wg_ip,
                 "basehub1_ip":      config.get("node_ip", ""),
                 "basehub1_wg_ip":   "10.99.0.1",

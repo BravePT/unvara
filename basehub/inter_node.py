@@ -38,16 +38,30 @@ def _log_audit(
     }
 
 
+_ANSIBLE_PUB_PATH = Path("/opt/unvara/data/id_unvara.pub")
+
+
 def _write_authorized_keys() -> None:
     """Write all active SSH keys from the DB to /opt/unvara/data/authorized_keys.
 
     Called on startup and after every SSH key mutation so the file stays in sync
     with the ssh_keys table. The file is used by both the main sshd (via
     AuthorizedKeysFile) and the emergency sshd on port 65456.
+
+    Also appends id_unvara.pub (the Ansible runbook key) so that runbooks
+    launched from the leader can SSH into this node.
     """
     try:
         keys = database.list_ssh_keys(active_only=True)
         lines = [k["public_key"].strip() for k in keys if k.get("public_key")]
+        # Always include the Ansible runbook key if it exists locally.
+        try:
+            if _ANSIBLE_PUB_PATH.exists():
+                pub = _ANSIBLE_PUB_PATH.read_text().strip()
+                if pub and pub not in lines:
+                    lines.append(pub)
+        except Exception:
+            pass
         content = "\n".join(lines) + ("\n" if lines else "")
         _AUTH_KEYS_PATH.parent.mkdir(parents=True, exist_ok=True)
         _AUTH_KEYS_PATH.write_text(content)

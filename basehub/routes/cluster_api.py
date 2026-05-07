@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 import watchdog
 from core import database, hmac_auth
 from config import _load_config, _save_config
-from inter_node import _write_authorized_keys
+from inter_node import _write_authorized_keys, _ANSIBLE_PUB_PATH
 
 
 logger = logging.getLogger(__name__)
@@ -106,12 +106,22 @@ async def cluster_sync(request: Request) -> JSONResponse:
         logger.warning(f"cluster_sync: upsert_users failed: {exc}")
         return JSONResponse({"error": "users upsert failed"}, status_code=500)
 
+    ansible_pub_key = str(body.get("ansible_pub_key", "") or "").strip()
+    if ansible_pub_key:
+        try:
+            _ANSIBLE_PUB_PATH.write_text(ansible_pub_key + "\n")
+            _ANSIBLE_PUB_PATH.chmod(0o600)
+        except Exception as exc:
+            logger.warning(f"cluster_sync: write ansible_pub_key failed: {exc}")
+
     if ssh_keys:
         try:
             database.upsert_ssh_keys_from_sync(ssh_keys)
             _write_authorized_keys()
         except Exception as exc:
             logger.warning(f"cluster_sync: upsert_ssh_keys failed: {exc}")
+    elif ansible_pub_key:
+        _write_authorized_keys()
 
     try:
         database.set_state_version(version)

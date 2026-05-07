@@ -4,11 +4,12 @@ import asyncio
 import hashlib
 import json
 import logging
+from pathlib import Path
 
 from core import database
 from config import BASEHUB_PORT, _CLUSTER_SYNC_INTERVAL, _load_config
 from hmac_mw import _sign_request
-from inter_node import _get_remote_peers
+from inter_node import _get_remote_peers, _ANSIBLE_PUB_PATH
 from node_info import _async_client
 
 
@@ -113,12 +114,20 @@ async def _push_cluster_state_to_peers() -> None:
     except Exception as exc:
         logger.warning(f"_push_cluster_state_to_peers: set_state_hash failed: {exc}")
 
+    ansible_pub_key = ""
+    try:
+        if _ANSIBLE_PUB_PATH.exists():
+            ansible_pub_key = _ANSIBLE_PUB_PATH.read_text().strip()
+    except Exception:
+        pass
+
     payload = {
-        "state_version": version,
-        "state_hash":    state_hash,
-        "nodes":         nodes_payload,
-        "users":         users_payload,
-        "ssh_keys":      ssh_keys_payload,
+        "state_version":   version,
+        "state_hash":      state_hash,
+        "nodes":           nodes_payload,
+        "users":           users_payload,
+        "ssh_keys":        ssh_keys_payload,
+        "ansible_pub_key": ansible_pub_key,
     }
     body_bytes = json.dumps(payload).encode()
     sign_headers = _sign_request("POST", "/api/cluster/sync", body_bytes)

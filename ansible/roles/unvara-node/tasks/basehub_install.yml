@@ -130,6 +130,15 @@
     mode: '0600'
   when: session_secret is defined and session_secret | length > 0
 
+- name: Write leader Ansible public key for runbook SSH access
+  ansible.builtin.copy:
+    content: "{{ ansible_pub_key }}\n"
+    dest: /opt/unvara/data/id_unvara.pub
+    owner: unvara
+    group: unvara
+    mode: '0600'
+  when: ansible_pub_key is defined and ansible_pub_key | length > 0
+
 # ── ownership ──────────────────────────────────────────────────────────────────
 
 - name: Set ownership on /opt/unvara
