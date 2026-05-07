@@ -101,4 +101,7 @@
   ansible.builtin.command:
     cmd: "ping -c 3 -W 2 {{ basehub1_wg_ip }}"
   register: ping_result
+  retries: 5
+  delay: 3
+  until: ping_result.rc == 0
   failed_when: ping_result.rc != 0
