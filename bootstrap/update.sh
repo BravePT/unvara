@@ -298,8 +298,19 @@ update_remote() {
         error "auth.conf not found on BaseHub 1 — standbys will fail to sign sessions"
     fi
 
+    # Read Ansible key on brave so it can be embedded into the remote heredoc.
+    # StrictModes yes on remote sshd rejects /opt/unvara/data/authorized_keys for
+    # root logins (file owned by unvara); the key must live in root's own file.
+    _ANSIBLE_PUB=$(cat "${INSTALL_DIR}/data/id_unvara.pub" 2>/dev/null || echo "")
+
     ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" bash <<REMOTE
 set -euo pipefail
+
+# Ensure Ansible runbook key is in root's authorized_keys
+if [ -n "${_ANSIBLE_PUB}" ] && ! grep -qF "${_ANSIBLE_PUB}" /root/.ssh/authorized_keys 2>/dev/null; then
+    echo "${_ANSIBLE_PUB}" >> /root/.ssh/authorized_keys
+    echo "  → Ansible runbook key added to root authorized_keys"
+fi
 
 # Dependencies
 ${INSTALL_DIR}/venv/bin/pip install --quiet -r ${INSTALL_DIR}/requirements.txt
