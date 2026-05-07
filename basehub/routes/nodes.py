@@ -511,26 +511,41 @@ async def node_set_role(
     return HTMLResponse(f'<p class="msg-ok">Role updated to <strong>{role}</strong>.</p>')
 
 
+_STEP_DONE = {"ok", "changed", "failed", "skipped"}
+
+
 def _normalize_job(raw) -> dict | None:
     """Normalise an OnboardingJob dataclass or a DB dict into a consistent template dict."""
     if raw is None:
         return None
     if isinstance(raw, dict):
+        steps = [
+            {"name": s.get("step_name", ""), "status": s.get("status", "pending")}
+            for s in raw.get("steps", [])
+        ]
         return {
-            "job_id":  str(raw.get("id", "")),
-            "status":  raw.get("status", "unknown"),
-            "error":   raw.get("error_message", "") or "",
-            "steps":   [
-                {"name": s.get("step_name", ""), "status": s.get("status", "pending")}
-                for s in raw.get("steps", [])
-            ],
+            "job_id":      str(raw.get("id", "")),
+            "node_name":   raw.get("node_name", ""),
+            "node_ip":     raw.get("node_ip", ""),
+            "node_role":   raw.get("role", ""),
+            "status":      raw.get("status", "unknown"),
+            "error":       raw.get("error_message", "") or "",
+            "steps":       steps,
+            "steps_done":  sum(1 for s in steps if s["status"] in _STEP_DONE),
+            "steps_total": len(steps),
         }
     # OnboardingJob dataclass
+    steps = [{"name": s.step, "status": s.status} for s in raw.steps]
     return {
-        "job_id": raw.job_id,
-        "status": raw.status,
-        "error":  raw.error or "",
-        "steps":  [{"name": s.step, "status": s.status} for s in raw.steps],
+        "job_id":      raw.job_id,
+        "node_name":   raw.node_name,
+        "node_ip":     raw.node_ip,
+        "node_role":   raw.node_role,
+        "status":      raw.status,
+        "error":       raw.error or "",
+        "steps":       steps,
+        "steps_done":  sum(1 for s in steps if s["status"] in _STEP_DONE),
+        "steps_total": len(steps),
     }
 
 
