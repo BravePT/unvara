@@ -144,14 +144,14 @@ async def _pick_auto_target(nodes: list[dict]) -> dict | None:
 
 
 async def _proxy(
-    node: dict, path: str, method: str = "POST", body: bytes = b""
+    node: dict, path: str, method: str = "POST", body: bytes = b"", timeout: float = 15.0
 ) -> tuple[bool, str]:
     """Forward a lifecycle action to a node's inter-node API."""
     fetch_ip = node.get("wg_ip") or node["ip"]
     try:
         headers = _sign_request(method, path, body)
         extra = {"content-type": "application/json"} if body else {}
-        async with _async_client(fetch_ip, 15.0) as client:
+        async with _async_client(fetch_ip, timeout) as client:
             if method == "DELETE":
                 resp = await client.delete(
                     f"http://{fetch_ip}:{BASEHUB_PORT}{path}",
@@ -300,7 +300,7 @@ async def containers_deploy(
         "restart_policy": restart_policy,
     }).encode()
 
-    ok, msg = await _proxy(node, "/api/containers", method="POST", body=payload)
+    ok, msg = await _proxy(node, "/api/containers", method="POST", body=payload, timeout=120.0)
 
     actor = getattr(request.state, "session_user", {}).get("u", "unknown")
     database.log_audit(
@@ -315,6 +315,11 @@ async def containers_deploy(
         resp = HTMLResponse(f'<p class="msg-ok">Deployed on <strong>{node["name"]}</strong>.</p>')
         resp.headers["HX-Redirect"] = "/containers"
         return resp
+    if "timeout" in msg.lower() or "timed out" in msg.lower():
+        return HTMLResponse(
+            f'<p class="msg-err">Deploy status unknown on <strong>{node["name"]}</strong>'
+            f' — the request timed out but the container may have started. Check the container list.</p>'
+        )
     return HTMLResponse(f'<p class="msg-err">Deploy failed on {node["name"]}: {msg}</p>')
 
 

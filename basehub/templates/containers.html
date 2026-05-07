@@ -23,7 +23,9 @@
   {% else %}
   <div id="deploy-panel" style="display:none; margin-top:16px;">
     <form hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
-          style="max-width:560px;">
+          style="max-width:560px;"
+          hx-on::before-request="document.getElementById('deploy-btn').disabled=true; document.getElementById('deploy-btn').textContent='Deploying…';"
+          hx-on::after-request="document.getElementById('deploy-btn').disabled=false; document.getElementById('deploy-btn').textContent='Deploy';">
 
       <div class="form-row">
         <label class="form-label">Image</label>
@@ -79,7 +81,7 @@
       </div>
 
       <div style="margin-top:20px;">
-        <button type="submit" class="btn-primary">Deploy</button>
+        <button type="submit" class="btn-primary" id="deploy-btn">Deploy</button>
       </div>
     </form>
     <div id="deploy-result" style="margin-top:12px;"></div>
