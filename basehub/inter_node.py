@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 
 from core import database
 from config import BASEHUB_PORT, _AUTH_KEYS_PATH, _load_config

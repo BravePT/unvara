@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import json
 import logging
-from pathlib import Path
 
 from core import database
 from config import BASEHUB_PORT, _CLUSTER_SYNC_INTERVAL, _load_config
