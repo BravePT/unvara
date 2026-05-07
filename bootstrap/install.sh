@@ -76,6 +76,29 @@ _redraw_bar() {
            "$_PROG" "$_PROG_TOTAL" "$label"
 }
 
+_run_with_spinner() {
+    # Usage: _run_with_spinner "label" cmd [args...]
+    # In AUTO mode: runs cmd in background, animates the bar label, redirects all
+    # output to the log file. In verbose mode: runs cmd directly.
+    local label="$1"
+    shift
+    if [[ "$_AUTO" == "false" ]]; then
+        "$@"
+        return $?
+    fi
+    "$@" >> "$_LOG_FILE" 2>&1 &
+    local pid=$!
+    local frames='/-\|'
+    local i=0
+    while kill -0 "$pid" 2>/dev/null; do
+        _redraw_bar "${frames:$((i % 4)):1}  ${label}"
+        sleep 0.15
+        i=$(( i + 1 ))
+    done
+    wait "$pid"
+    return $?
+}
+
 _flush_log() {
     printf "\n\n"
     echo -e "  ${DIM}── Install log ──────────────────────────────────────────${RESET}"
@@ -314,8 +337,8 @@ python_version_ok() {
 
 install_python() {
     step "Installing Python 3..."
-    apt-get update -qq >> "$_LOG_FILE" 2>&1
-    apt-get install -y python3 -qq >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Updating package cache…" apt-get update -qq
+    _run_with_spinner "Installing python3…" apt-get install -y python3 -qq \
         || die "Failed to install Python 3 — see ${_LOG_FILE}"
     ok "Python $(python3 --version) installed"
 }
@@ -336,11 +359,12 @@ setup_venv() {
     pyver="$("$PYTHON_BIN" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 
     step "Updating package cache..."
-    apt-get update -qq >> "$_LOG_FILE" 2>&1
+    _run_with_spinner "Updating package cache…" apt-get update -qq
     ok "Package cache updated"
 
     step "Installing python${pyver}-venv..."
-    apt-get install -y "python${pyver}-venv" -qq >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Installing python${pyver}-venv…" \
+        apt-get install -y "python${pyver}-venv" -qq \
         || die "Failed to install python${pyver}-venv — see ${_LOG_FILE}"
     ok "python${pyver}-venv installed"
 
@@ -350,9 +374,11 @@ setup_venv() {
     ok "Virtualenv created"
 
     step "Installing Python dependencies from requirements.txt..."
-    "$VENV_PIP" install --upgrade pip >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Upgrading pip…" \
+        "$VENV_PIP" install --upgrade pip \
         || die "pip upgrade failed — see ${_LOG_FILE}"
-    "$VENV_PIP" install -r "${REPO_DIR}/requirements.txt" >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Installing dependencies…" \
+        "$VENV_PIP" install -r "${REPO_DIR}/requirements.txt" \
         || die "Dependency install failed — see ${_LOG_FILE}"
     ok "Dependencies installed from requirements.txt"
 }
@@ -361,11 +387,13 @@ setup_venv() {
 
 install_tools() {
     step "Removing any apt-installed Ansible (will use venv version)..."
-    apt-get remove -y ansible ansible-core >> "$_LOG_FILE" 2>&1 || true
+    _run_with_spinner "Removing apt Ansible…" \
+        apt-get remove -y ansible ansible-core || true
     ok "apt Ansible removed (if any)"
 
     step "Installing sshpass..."
-    apt-get install -y sshpass -qq >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Installing sshpass…" \
+        apt-get install -y sshpass -qq \
         || die "Failed to install sshpass — see ${_LOG_FILE}"
     ok "sshpass installed"
 
@@ -380,20 +408,21 @@ install_tools() {
 
 setup_postgres() {
     step "Installing PostgreSQL..."
-    apt-get install -y postgresql postgresql-contrib -qq >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Installing PostgreSQL…" \
+        apt-get install -y postgresql postgresql-contrib -qq \
         || die "Failed to install PostgreSQL — see ${_LOG_FILE}"
     ok "PostgreSQL installed"
 
     step "Starting and enabling PostgreSQL..."
-    systemctl enable postgresql --quiet
-    systemctl start postgresql
+    systemctl enable postgresql --quiet >> "$_LOG_FILE" 2>&1
+    systemctl start postgresql >> "$_LOG_FILE" 2>&1
     ok "PostgreSQL running"
 
     local db_password
     db_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)"
 
     step "Creating database user 'unvara'..."
-    sudo -u postgres psql -c "
+    sudo -u postgres psql >> "$_LOG_FILE" 2>&1 -c "
         DO \$\$
         BEGIN
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'unvara') THEN
@@ -402,14 +431,16 @@ setup_postgres() {
                 ALTER ROLE unvara WITH PASSWORD '${db_password}';
             END IF;
         END
-        \$\$;"
+        \$\$;" \
+        || die "Failed to create database user — see ${_LOG_FILE}"
     ok "Database user 'unvara' ready"
 
     step "Creating database 'unvara_basehub'..."
-    if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='unvara_basehub'" | grep -q 1; then
+    if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='unvara_basehub'" 2>>"$_LOG_FILE" | grep -q 1; then
         ok "Database 'unvara_basehub' already exists"
     else
-        sudo -u postgres psql -c "CREATE DATABASE unvara_basehub OWNER unvara;"
+        sudo -u postgres psql -c "CREATE DATABASE unvara_basehub OWNER unvara;" >> "$_LOG_FILE" 2>&1 \
+            || die "Failed to create database — see ${_LOG_FILE}"
         ok "Database 'unvara_basehub' created"
     fi
 
@@ -537,7 +568,8 @@ EOF
 
 setup_wireguard() {
     step "Installing WireGuard..."
-    apt-get install -y wireguard-tools -qq >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Installing wireguard-tools…" \
+        apt-get install -y wireguard-tools -qq \
         || die "Failed to install wireguard-tools — see ${_LOG_FILE}"
     ok "WireGuard installed"
 
@@ -572,8 +604,8 @@ EOF
     chown root:"${BASEHUB_USER}" /etc/wireguard
     chmod 750 /etc/wireguard
 
-    systemctl enable wg-quick@wg0 --quiet
-    systemctl start wg-quick@wg0
+    systemctl enable wg-quick@wg0 --quiet >> "$_LOG_FILE" 2>&1
+    systemctl start wg-quick@wg0 >> "$_LOG_FILE" 2>&1
     ok "WireGuard interface wg0 up at ${WG_IP}"
 }
 
@@ -582,27 +614,28 @@ EOF
 setup_firewall() {
     step "Configuring firewall..."
 
-    apt-get install -y ufw -qq >> "$_LOG_FILE" 2>&1 \
+    _run_with_spinner "Installing ufw…" \
+        apt-get install -y ufw -qq \
         || die "Failed to install ufw — see ${_LOG_FILE}"
 
     # reset to clean state
-    ufw --force reset
+    ufw --force reset         >> "$_LOG_FILE" 2>&1
 
     # default policies
-    ufw default deny incoming
-    ufw default allow outgoing
+    ufw default deny incoming  >> "$_LOG_FILE" 2>&1
+    ufw default allow outgoing >> "$_LOG_FILE" 2>&1
 
     # allow WireGuard from anywhere (needed for mesh)
-    ufw allow 51820/udp
+    ufw allow 51820/udp        >> "$_LOG_FILE" 2>&1
 
     # allow BaseHub UI from anywhere
-    ufw allow 7700/tcp
+    ufw allow 7700/tcp         >> "$_LOG_FILE" 2>&1
 
     # allow SSH from anywhere (owner manages their own access)
-    ufw allow 22/tcp
+    ufw allow 22/tcp           >> "$_LOG_FILE" 2>&1
 
     # enable
-    ufw --force enable
+    ufw --force enable         >> "$_LOG_FILE" 2>&1
 
     ok "Firewall configured — ports 22, 7700, 51820 open"
 }
