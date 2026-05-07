@@ -33,6 +33,8 @@ SERVICE_FILE=""
 IS_FIRST_NODE=""
 BASEHUB1_IP=""
 
+_LOG_FILE="/tmp/unvara-install-$(date +%s).log"
+
 # ── output helpers ─────────────────────────────────────────────────────────────
 
 banner() {
@@ -45,6 +47,7 @@ banner() {
     echo "   ╚═════╝ ╚═╝  ╚═══╝  ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝"
     echo -e "${RESET}"
     echo -e "  ${DIM}Beta Installer${RESET}"
+    echo -e "  ${DIM}Log: ${_LOG_FILE}${RESET}"
     echo
 }
 
@@ -55,6 +58,12 @@ _PROG=0           # current automated section counter
 _PROG_TOTAL=9     # Python Tools Users Database Keys Files Service Firewall WireGuard
 _AUTO=false       # true after interactive setup completes
 _CUR_LABEL=""     # section label currently shown on the bar
+_DIED=false       # set by die() so the EXIT trap doesn't double-print
+
+_log_file() {
+    # strip ANSI escape codes and write clean text to the log file
+    printf '%s\n' "$*" | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' >> "$_LOG_FILE" 2>/dev/null || true
+}
 
 _redraw_bar() {
     local label="${1:-}"
@@ -75,20 +84,44 @@ _flush_log() {
         echo -e "$line"
     done
     echo
+    echo -e "  ${DIM}Full log saved to: ${_LOG_FILE}${RESET}"
+    echo
 }
+
+_trap_exit() {
+    local code=$?
+    [[ $code -eq 0 ]] && return
+    # die() already printed the error — just flush the log and exit
+    if [[ "$_DIED" == "true" ]]; then
+        _flush_log
+        return
+    fi
+    # set -e fired without die() — print context then flush
+    if [[ "$_AUTO" == "true" ]]; then
+        printf "\n\n  ${RED}✗${RESET}  ${BOLD}Install failed in: ${_CUR_LABEL:-unknown}  (exit ${code})${RESET}\n\n"
+    else
+        printf "\n\n  ${RED}✗${RESET}  ${BOLD}Install failed (exit ${code})${RESET}\n\n"
+    fi
+    printf "  ${DIM}Full log: ${_LOG_FILE}${RESET}\n\n"
+    _flush_log
+}
+trap '_trap_exit' EXIT
 
 step() {
     _LOG+=("  ${BOLD}${CYAN}→${RESET}  $*")
+    _log_file "  →  $*"
     [[ "$_AUTO" == "false" ]] && echo -e "  ${BOLD}${CYAN}→${RESET}  $*"
 }
 
 ok() {
     _LOG+=("  ${GREEN}✓${RESET}  $*")
+    _log_file "  ✓  $*"
     [[ "$_AUTO" == "false" ]] && echo -e "  ${GREEN}✓${RESET}  $*"
 }
 
 warn() {
     _LOG+=("  ${YELLOW}!${RESET}  $*")
+    _log_file "  !  $*"
     if [[ "$_AUTO" == "true" ]]; then
         printf "\n  ${YELLOW}!${RESET}  $*\n"
         _redraw_bar "$_CUR_LABEL"
@@ -98,6 +131,8 @@ warn() {
 }
 
 die() {
+    _DIED=true
+    _log_file "  ✗  $*"
     if [[ "$_AUTO" == "true" ]]; then printf "\n"; fi
     echo -e "  ${RED}✗${RESET}  ${BOLD}$*${RESET}" >&2
     exit 1
@@ -105,6 +140,8 @@ die() {
 
 section() {
     _LOG+=("" "  ${BOLD}── $* ${RESET}${DIM}──────────────────────────────────────${RESET}")
+    _log_file ""
+    _log_file "  ── $* ──"
     if [[ "$_AUTO" == "true" ]]; then
         _PROG=$(( _PROG + 1 ))
         _CUR_LABEL="$*"
@@ -131,7 +168,8 @@ ask_cluster_position() {
         IS_FIRST_NODE="false"
         if ! command -v curl &>/dev/null; then
             step "Installing curl..."
-            apt-get install -y curl -qq
+            apt-get install -y curl -qq >> "$_LOG_FILE" 2>&1 \
+                || die "Failed to install curl — see ${_LOG_FILE}"
             ok "curl installed"
         fi
         echo -ne "  ${BOLD}BaseHub 1 IP address:${RESET} "
@@ -210,6 +248,14 @@ check_apt() {
     command -v apt-get &>/dev/null || die "apt-get not found. Ubuntu/Debian is required."
 }
 
+check_disk_space() {
+    local avail_mb
+    avail_mb=$(df -m / | awk 'NR==2 {print $4}')
+    [[ "$avail_mb" -ge 2048 ]] \
+        || die "Not enough disk space — need 2 GB free, have ${avail_mb} MB. Free up space and retry."
+    ok "Disk: ${avail_mb} MB available"
+}
+
 is_private_ip() {
     local ip="$1"
     [[ "$ip" =~ ^10\. ]] && return 0
@@ -268,8 +314,9 @@ python_version_ok() {
 
 install_python() {
     step "Installing Python 3..."
-    apt-get update -qq
-    apt-get install -y python3 -qq
+    apt-get update -qq >> "$_LOG_FILE" 2>&1
+    apt-get install -y python3 -qq >> "$_LOG_FILE" 2>&1 \
+        || die "Failed to install Python 3 — see ${_LOG_FILE}"
     ok "Python $(python3 --version) installed"
 }
 
@@ -287,8 +334,14 @@ ensure_python() {
 setup_venv() {
     local pyver
     pyver="$("$PYTHON_BIN" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+
+    step "Updating package cache..."
+    apt-get update -qq >> "$_LOG_FILE" 2>&1
+    ok "Package cache updated"
+
     step "Installing python${pyver}-venv..."
-    apt-get install -y "python${pyver}-venv" -qq
+    apt-get install -y "python${pyver}-venv" -qq >> "$_LOG_FILE" 2>&1 \
+        || die "Failed to install python${pyver}-venv — see ${_LOG_FILE}"
     ok "python${pyver}-venv installed"
 
     step "Creating virtualenv at ${VENV_DIR}..."
@@ -297,27 +350,28 @@ setup_venv() {
     ok "Virtualenv created"
 
     step "Installing Python dependencies from requirements.txt..."
-    "$VENV_PIP" install --quiet --upgrade pip
-    "$VENV_PIP" install --quiet -r "${REPO_DIR}/requirements.txt"
+    "$VENV_PIP" install --upgrade pip >> "$_LOG_FILE" 2>&1 \
+        || die "pip upgrade failed — see ${_LOG_FILE}"
+    "$VENV_PIP" install -r "${REPO_DIR}/requirements.txt" >> "$_LOG_FILE" 2>&1 \
+        || die "Dependency install failed — see ${_LOG_FILE}"
     ok "Dependencies installed from requirements.txt"
-
 }
 
 # ── tools ──────────────────────────────────────────────────────────────────────
 
 install_tools() {
     step "Removing any apt-installed Ansible (will use venv version)..."
-    apt-get remove -y ansible ansible-core 2>/dev/null || true
+    apt-get remove -y ansible ansible-core >> "$_LOG_FILE" 2>&1 || true
     ok "apt Ansible removed (if any)"
 
     step "Installing sshpass..."
-    apt-get install -y sshpass -qq
+    apt-get install -y sshpass -qq >> "$_LOG_FILE" 2>&1 \
+        || die "Failed to install sshpass — see ${_LOG_FILE}"
     ok "sshpass installed"
 
     step "Verifying Ansible installation..."
-    if ! "${BASEHUB_INSTALL_DIR}/venv/bin/ansible-playbook" --version > /dev/null 2>&1; then
-        error "Ansible not installed correctly in venv"
-        exit 1
+    if ! "${BASEHUB_INSTALL_DIR}/venv/bin/ansible-playbook" --version >> "$_LOG_FILE" 2>&1; then
+        die "Ansible not installed correctly in venv — see ${_LOG_FILE}"
     fi
     ok "Ansible $(${BASEHUB_INSTALL_DIR}/venv/bin/ansible --version | head -1 | awk '{print $2}' | tr -d '[]') ready"
 }
@@ -326,7 +380,8 @@ install_tools() {
 
 setup_postgres() {
     step "Installing PostgreSQL..."
-    apt-get install -y postgresql postgresql-contrib -qq
+    apt-get install -y postgresql postgresql-contrib -qq >> "$_LOG_FILE" 2>&1 \
+        || die "Failed to install PostgreSQL — see ${_LOG_FILE}"
     ok "PostgreSQL installed"
 
     step "Starting and enabling PostgreSQL..."
@@ -482,7 +537,8 @@ EOF
 
 setup_wireguard() {
     step "Installing WireGuard..."
-    apt-get install -y wireguard-tools -qq 2>/dev/null
+    apt-get install -y wireguard-tools -qq >> "$_LOG_FILE" 2>&1 \
+        || die "Failed to install wireguard-tools — see ${_LOG_FILE}"
     ok "WireGuard installed"
 
     step "Generating WireGuard keypair..."
@@ -526,7 +582,8 @@ EOF
 setup_firewall() {
     step "Configuring firewall..."
 
-    apt-get install -y ufw -qq
+    apt-get install -y ufw -qq >> "$_LOG_FILE" 2>&1 \
+        || die "Failed to install ufw — see ${_LOG_FILE}"
 
     # reset to clean state
     ufw --force reset
@@ -625,7 +682,7 @@ enable_service() {
     ok "Service started"
 
     local i=0
-    while [[ $i -lt 20 ]]; do
+    while [[ $i -lt 30 ]]; do
         if curl -sf "http://localhost:7700/health" >/dev/null 2>&1; then
             ok "Health check passed"
             return 0
@@ -640,11 +697,12 @@ enable_service() {
         i=$((i + 1))
     done
     [[ "$_AUTO" == "false" ]] && echo -e "${RESET}"
-    warn "BaseHub did not respond on port 7700 within 20s"
+    warn "BaseHub did not respond on port 7700 within 30s"
     _LOG+=("" "  ${DIM}── Service logs ──────────────────────────────────────${RESET}")
     local journal_out
     journal_out=$(journalctl -u "$BASEHUB_SERVICE" -n 30 --no-pager 2>/dev/null || true)
     _LOG+=("$journal_out")
+    _log_file "$journal_out"
     [[ "$_AUTO" == "false" ]] && {
         echo
         echo -e "  ${DIM}── Service logs ──────────────────────────────────────${RESET}"
@@ -668,7 +726,7 @@ print_success() {
 
     # Append startup journal to log output
     echo -e "  ${DIM}── Startup logs ──────────────────────────────────────${RESET}"
-    journalctl -u "$BASEHUB_SERVICE" -n 25 --no-pager 2>/dev/null || true
+    journalctl -u "$BASEHUB_SERVICE" -n 25 --no-pager 2>/dev/null | tee -a "$_LOG_FILE" || true
 
     echo
     echo -e "  ${DIM}────────────────────────────────────────${RESET}"
@@ -688,17 +746,23 @@ print_success() {
     echo
     echo -e "  ${DIM}Tail logs  :  journalctl -u ${BASEHUB_SERVICE} -f --no-pager${RESET}"
     echo -e "  ${DIM}Status     :  systemctl status ${BASEHUB_SERVICE}${RESET}"
+    echo -e "  ${DIM}Install log:  ${_LOG_FILE}${RESET}"
     echo
 }
 
 # ── main ───────────────────────────────────────────────────────────────────────
 
 main() {
+    # write log header
+    printf "Unvara install log — %s\n" "$(date)" >> "$_LOG_FILE"
+    printf "Host: %s\n\n" "$(hostname)" >> "$_LOG_FILE"
+
     banner
 
     section "Preflight"
     check_root
     check_apt
+    check_disk_space
     detect_system
     ok "OS: ${OS}  Arch: ${ARCH}"
 
