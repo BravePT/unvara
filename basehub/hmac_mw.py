@@ -175,7 +175,18 @@ def _require_leader_peer(request: Request):
         logger.warning(f"[HMAC] leader lookup failed: {exc}")
         return JSONResponse({"error": "leader unknown"}, status_code=503)
     leader_name = leader.get("name") if leader else None
-    if not leader_name or sender != leader_name:
+    if leader_name is None:
+        # Bootstrap: fresh or rebuilt node has no leader row in its local DB.
+        # Without this allowance, the very first /api/cluster/sync that would
+        # populate the leader row gets rejected — deadlock. The caller has
+        # already passed HMAC verification with a peer secret enrolled by the
+        # leader at onboarding, so trust still holds for this one-time window.
+        logger.info(
+            f"[HMAC] bootstrap: no leader row yet — accepting verified peer "
+            f"{sender!r} for {request.url.path}"
+        )
+        return None
+    if sender != leader_name:
         logger.warning(
             f"[HMAC] leader-only route rejected for peer {sender!r} "
             f"(leader={leader_name!r})"
