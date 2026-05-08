@@ -10,6 +10,7 @@ import watchdog
 from core import database, hmac_auth
 from config import _load_config, _save_config
 from inter_node import _write_authorized_keys, _ANSIBLE_PUB_PATH
+from hmac_mw import _require_leader_peer
 
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,8 @@ async def cluster_sync(request: Request) -> JSONResponse:
 
     Called on-change and every 5 min by the leader's _cluster_sync_loop.
     """
+    if (err := _require_leader_peer(request)):
+        return err
     try:
         body = await request.json()
     except Exception:
@@ -148,6 +151,8 @@ async def cluster_secrets_sync(request: Request) -> JSONResponse:
     enforces that the caller can be authenticated against the existing peer
     map before this handler ever runs (warn-only until 0.4.4.1).
     """
+    if (err := _require_leader_peer(request)):
+        return err
     try:
         new_map = await request.json()
     except Exception:

@@ -5,7 +5,8 @@ import logging
 import re
 import subprocess
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from hmac_mw import _require_leader_peer
 
 from core import database
 from config import WG_CONF, WG_PORT, WG_PUB_KEY, _load_config
@@ -29,8 +30,10 @@ async def wg_pubkey() -> dict:
 
 
 @router.post("/api/wg/peer")
-async def wg_add_peer(body: WgPeerRequest) -> dict:
+async def wg_add_peer(request: Request, body: WgPeerRequest) -> dict:
     """Add a new WireGuard peer. Appends to wg0.conf and reloads the interface."""
+    if (err := _require_leader_peer(request)):
+        return err
     peer_block = (
         f"\n[Peer]\n"
         f"# {body.node_name}\n"
@@ -117,9 +120,11 @@ async def wg_add_peer(body: WgPeerRequest) -> dict:
 
 
 @router.delete("/api/wg/peer/{node_name}")
-async def wg_remove_peer(node_name: str) -> dict:
+async def wg_remove_peer(request: Request, node_name: str) -> dict:
     """Remove a WireGuard peer by node name. Used by rollback to clean up
     stale peers from failed onboarding attempts."""
+    if (err := _require_leader_peer(request)):
+        return err
     pubkey: str | None = None
     try:
         node = database.get_node_by_name(node_name)

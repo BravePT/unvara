@@ -291,7 +291,7 @@ async def node_diagnostics(request: Request, node_name: str) -> HTMLResponse:
                     return HTMLResponse('<p class="msg-err">Diagnostics fetch failed.</p>')
                 data = resp.json()
         except Exception as exc:
-            return HTMLResponse(f'<p class="msg-err">Error: {exc}</p>')
+            return HTMLResponse(f'<p class="msg-err">Error: {escape(str(exc))}</p>')
 
     return templates.TemplateResponse(
         request=request,
@@ -653,7 +653,7 @@ async def nodes_add(
             action="node_add_started", target=node_name,
             details={"ip": ip, "role": role, "error": str(exc)}, success=False,
         )
-        return HTMLResponse(f'<p class="msg-err">Failed to start onboarding: {escape(exc)}</p>')
+        return HTMLResponse(f'<p class="msg-err">Failed to start onboarding: {escape(str(exc))}</p>')
     database.log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="node_add_started", target=node_name,
@@ -671,6 +671,8 @@ async def nodes_add(
 
 @router.get("/nodes/job/{job_id}/progress", response_class=HTMLResponse)
 async def nodes_job_progress(request: Request, job_id: str) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse("", status_code=403)
     raw = await asyncio.to_thread(get_onboarding_job, job_id)
     job = _normalize_job(raw)
     if job is None:

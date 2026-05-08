@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from config import BASEHUB_PORT, _load_config
 from core import database
 from core import docker_ops
-from hmac_mw import _request_ip, _sign_request
+from hmac_mw import _request_ip, _sign_request, _require_leader_peer
 from node_info import _async_client
 from templating import templates
 
@@ -184,6 +184,8 @@ async def api_list() -> JSONResponse:
 
 @router.post("/api/containers")
 async def api_deploy(request: Request) -> JSONResponse:
+    if (err := _require_leader_peer(request)):
+        return err
     try:
         body = await request.json()
     except Exception:
@@ -207,25 +209,33 @@ async def api_deploy(request: Request) -> JSONResponse:
 
 
 @router.post("/api/containers/{name}/start")
-async def api_start(name: str) -> JSONResponse:
+async def api_start(request: Request, name: str) -> JSONResponse:
+    if (err := _require_leader_peer(request)):
+        return err
     ok, msg = docker_ops.start(name)
     return JSONResponse({"message": msg} if ok else {"error": msg}, status_code=200 if ok else 500)
 
 
 @router.post("/api/containers/{name}/stop")
-async def api_stop(name: str) -> JSONResponse:
+async def api_stop(request: Request, name: str) -> JSONResponse:
+    if (err := _require_leader_peer(request)):
+        return err
     ok, msg = docker_ops.stop(name)
     return JSONResponse({"message": msg} if ok else {"error": msg}, status_code=200 if ok else 500)
 
 
 @router.post("/api/containers/{name}/restart")
-async def api_restart(name: str) -> JSONResponse:
+async def api_restart(request: Request, name: str) -> JSONResponse:
+    if (err := _require_leader_peer(request)):
+        return err
     ok, msg = docker_ops.restart(name)
     return JSONResponse({"message": msg} if ok else {"error": msg}, status_code=200 if ok else 500)
 
 
 @router.delete("/api/containers/{name}")
-async def api_remove(name: str) -> JSONResponse:
+async def api_remove(request: Request, name: str) -> JSONResponse:
+    if (err := _require_leader_peer(request)):
+        return err
     ok, msg = docker_ops.remove(name, force=True)
     return JSONResponse({"message": msg} if ok else {"error": msg}, status_code=200 if ok else 500)
 
@@ -440,7 +450,7 @@ async def container_detail_page(
 
     if detail is None:
         return HTMLResponse(
-            f'<div style="padding:40px;"><p class="msg-err">Container {container_name!r} not found on {node_name}.</p>'
+            f'<div style="padding:40px;"><p class="msg-err">Container {escape(container_name)!r} not found on {escape(node_name)}.</p>'
             f'<a href="/containers" style="color:#58a6ff;">← Back to Containers</a></div>',
             status_code=404,
         )

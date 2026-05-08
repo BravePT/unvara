@@ -182,6 +182,11 @@ def _run(
             database.set_runbook_job_finished(job_id, "failed", None)
             return
 
+        if node.get("role") != "compute" or node.get("is_leader"):
+            _out(f"[error] node '{target_node}' is not a valid runbook target (must be a non-leader compute node)\n")
+            database.set_runbook_job_finished(job_id, "failed", None)
+            return
+
         _wg_ip = node.get("wg_ip") or ""
         if not _wg_ip:
             _out(f"[error] node '{target_node}' has no WireGuard IP assigned\n")

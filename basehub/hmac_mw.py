@@ -147,6 +147,10 @@ class HMACMiddleware(BaseHTTPMiddleware):
                     status_code=401,
                 )
             logger.warning(f"[HMAC] WARN-ONLY — {msg}")
+        else:
+            # Signature verified — expose the peer identity for route-level
+            # authorization checks (e.g. leader-only routes).
+            request.state.hmac_sender = sender
 
         # Re-inject the body so the downstream handler can read it.
         async def receive():
@@ -154,6 +158,22 @@ class HMACMiddleware(BaseHTTPMiddleware):
 
         request = Request(request.scope, receive)
         return await call_next(request)
+
+
+def _require_leader_peer(request: Request):
+    """Return a 403 JSONResponse if the verified HMAC sender is not the cluster leader.
+
+    Loopback-trusted requests (no hmac_sender set) are allowed through — they
+    already bypassed the HMAC check and are always local (update.sh, systemd).
+    """
+    sender = getattr(request.state, "hmac_sender", None)
+    if sender is None:
+        return None
+    leader = _load_config().get("leader", "")
+    if not leader or sender != leader:
+        logger.warning(f"[HMAC] leader-only route rejected for peer {sender!r}")
+        return JSONResponse({"error": "forbidden: leader only"}, status_code=403)
+    return None
 
 
 def _sign_request(method: str, path: str, body: bytes = b"") -> dict[str, str]:
