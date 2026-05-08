@@ -159,6 +159,7 @@ function setActiveTab(btn) {
             {% endif %}
           </td>
         </tr>
+        {% if session.r == "admin" %}
         <tr>
           <td class="detail-key">Containers</td>
           <td>
@@ -167,15 +168,16 @@ function setActiveTab(btn) {
           </td>
         </tr>
         {% endif %}
+        {% endif %}
+        {% if session.r == "admin" %}
         <tr>
           <td class="detail-key">Runbooks</td>
           <td>
             <span style="color:var(--text);">{{ runbook_count }} job{{ 's' if runbook_count != 1 else '' }} run</span>
-            {% if session.r == "admin" %}
             <a href="/runbooks" style="color:var(--teal2); font-size:11px; margin-left:10px;">View →</a>
-            {% endif %}
           </td>
         </tr>
+        {% endif %}
         <tr>
           <td class="detail-key">Registered</td>
           <td style="color:var(--text2);">{{ node.registered_at }}</td>
@@ -184,7 +186,7 @@ function setActiveTab(btn) {
           <td class="detail-key">Last Seen</td>
           <td style="color:var(--text2);">{{ node.last_seen }}</td>
         </tr>
-        {% if job_id %}
+        {% if job_id and session.r == "admin" %}
         <tr>
           <td class="detail-key">Onboarding Job</td>
           <td>
