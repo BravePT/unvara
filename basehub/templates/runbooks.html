@@ -34,7 +34,7 @@
         <div class="form-row">
           <label class="form-label">Target Node</label>
           {% if compute_nodes %}
-          <select name="target_node" class="form-select" required>
+          <select name="target_node" class="role-select" required>
             <option value="" disabled {% if not preselect_node %}selected{% endif %}>— select node —</option>
             {% for n in compute_nodes %}
             <option value="{{ n.name }}"{% if n.name == preselect_node %} selected{% endif %}>{{ n.name }} ({{ n.wg_ip or n.ip }})</option>
