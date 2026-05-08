@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from core import database, hmac_auth
+from hmac_mw import _require_leader_peer
 from inter_node import _write_authorized_keys
 from models import SshKeySyncRequest
 
@@ -17,12 +18,14 @@ router = APIRouter()
 
 
 @router.post("/api/ssh-keys/sync")
-async def ssh_keys_sync(body: SshKeySyncRequest) -> JSONResponse:
+async def ssh_keys_sync(body: SshKeySyncRequest, request: Request) -> JSONResponse:
     """Receive the full SSH key list from the leader and apply it locally.
 
     Called by BaseHub 1 after any key add/deactivate/reactivate/delete.
     Also called on reconnect to catch up keys that were changed while offline.
     """
+    if (resp := _require_leader_peer(request)):
+        return resp
     try:
         database.upsert_ssh_keys_from_sync(body.keys)
         await asyncio.to_thread(_write_authorized_keys)

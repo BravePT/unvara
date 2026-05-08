@@ -169,9 +169,17 @@ def _require_leader_peer(request: Request):
     sender = getattr(request.state, "hmac_sender", None)
     if sender is None:
         return None
-    leader = _load_config().get("leader", "")
-    if not leader or sender != leader:
-        logger.warning(f"[HMAC] leader-only route rejected for peer {sender!r}")
+    try:
+        leader = database.get_leader()
+    except Exception as exc:
+        logger.warning(f"[HMAC] leader lookup failed: {exc}")
+        return JSONResponse({"error": "leader unknown"}, status_code=503)
+    leader_name = leader.get("name") if leader else None
+    if not leader_name or sender != leader_name:
+        logger.warning(
+            f"[HMAC] leader-only route rejected for peer {sender!r} "
+            f"(leader={leader_name!r})"
+        )
         return JSONResponse({"error": "forbidden: leader only"}, status_code=403)
     return None
 
