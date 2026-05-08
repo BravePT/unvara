@@ -13,7 +13,7 @@ REPO_DIR="/root/unvara"
 BASEHUB_SRC="${REPO_DIR}/basehub"
 ANSIBLE_SRC="${REPO_DIR}/ansible"
 INSTALL_DIR="/opt/unvara"
-SSH_KEY="/root/.ssh/id_unvara"
+SSH_KEY="/opt/unvara/data/id_unvara"
 
 # ── output helpers ────────────────────────────────────────────────────────────
 
