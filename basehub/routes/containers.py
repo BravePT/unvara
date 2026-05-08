@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+from html import escape
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -291,7 +292,7 @@ async def containers_deploy(
         image, parsed_name, parsed_ports, parsed_env_vars, parsed_volumes, restart_policy,
     )
     if err:
-        return HTMLResponse(f'<p class="msg-err">{err}</p>')
+        return HTMLResponse(f'<p class="msg-err">{escape(err)}</p>')
 
     payload = json.dumps({
         "image":          image,
@@ -314,15 +315,15 @@ async def containers_deploy(
     )
 
     if ok:
-        resp = HTMLResponse(f'<p class="msg-ok">Deployed on <strong>{node["name"]}</strong>.</p>')
+        resp = HTMLResponse(f'<p class="msg-ok">Deployed on <strong>{escape(node["name"])}</strong>.</p>')
         resp.headers["HX-Redirect"] = "/containers"
         return resp
     if "timeout" in msg.lower() or "timed out" in msg.lower():
         return HTMLResponse(
-            f'<p class="msg-err">Deploy status unknown on <strong>{node["name"]}</strong>'
+            f'<p class="msg-err">Deploy status unknown on <strong>{escape(node["name"])}</strong>'
             f' — the request timed out but the container may have started. Check the container list.</p>'
         )
-    return HTMLResponse(f'<p class="msg-err">Deploy failed on {node["name"]}: {msg}</p>')
+    return HTMLResponse(f'<p class="msg-err">Deploy failed on {escape(node["name"])}: {escape(msg)}</p>')
 
 
 async def _lifecycle(
@@ -354,7 +355,7 @@ async def _lifecycle(
         resp = HTMLResponse("")
         resp.headers["HX-Refresh"] = "true"
         return resp
-    return HTMLResponse(f'<p class="msg-err">{action.capitalize()} failed: {msg}</p>')
+    return HTMLResponse(f'<p class="msg-err">{action.capitalize()} failed: {escape(msg)}</p>')
 
 
 @router.post("/containers/{node_name}/{container_name}/start", response_class=HTMLResponse)
@@ -459,6 +460,8 @@ async def container_detail_page(
 async def container_logs_fragment(
     request: Request, node_name: str, container_name: str, tail: int = 100
 ) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse("", status_code=403)
     if not _NODE_NAME_RE.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
 
@@ -487,5 +490,4 @@ async def container_logs_fragment(
             except Exception as exc:
                 log_text = f"Error: {exc}"
 
-    from html import escape
     return HTMLResponse(f'<pre class="container-logs">{escape(log_text)}</pre>')

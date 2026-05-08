@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 ANSIBLE_PLAYBOOK = "/opt/unvara/venv/bin/ansible-playbook"
 ANSIBLE_CWD      = Path("/opt/unvara/ansible")
 SSH_KEY          = Path("/opt/unvara/data/id_unvara")
+KNOWN_HOSTS      = Path("/opt/unvara/data/runbook_known_hosts")
 SECRETS_DIR      = "/run/unvara/secrets"
 JOB_TIMEOUT      = 1800  # seconds
 _REDACT_MIN_LEN  = 8     # don't redact values shorter than this (avoids false positives)
@@ -52,10 +53,12 @@ def submit(
 # ── internals ──────────────────────────────────────────────────────────────────
 
 def _ssh(wg_ip: str, cmd: str, stdin_data: bytes | None = None) -> subprocess.CompletedProcess:
+    KNOWN_HOSTS.touch(mode=0o600, exist_ok=True)
     return subprocess.run(
         [
             "ssh", "-i", str(SSH_KEY),
-            "-o", "StrictHostKeyChecking=no",
+            "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
+            "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ConnectTimeout=10",
             f"root@{wg_ip}", cmd,
         ],
@@ -196,11 +199,13 @@ def _run(
         fd, inv_path = tempfile.mkstemp(suffix=".ini", prefix="runbook-inv-")
         os.close(fd)
         _tmpfiles.append(inv_path)
+        KNOWN_HOSTS.touch(mode=0o600, exist_ok=True)
         Path(inv_path).write_text(
             f"[all]\n"
             f"{target_node} ansible_host={_wg_ip} ansible_user=root "
             f"ansible_ssh_private_key_file={SSH_KEY} "
-            f"ansible_ssh_common_args='-o StrictHostKeyChecking=no -o ConnectTimeout=30'\n"
+            f"ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new"
+            f" -o UserKnownHostsFile={KNOWN_HOSTS} -o ConnectTimeout=30'\n"
         )
 
         # Write temp playbook

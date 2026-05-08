@@ -60,6 +60,13 @@ async def runbooks_run(request: Request) -> HTMLResponse:
     if not playbook:
         return HTMLResponse('<p class="msg-err">Playbook YAML is required.</p>')
 
+    allowed_nodes = {
+        n["name"] for n in database.get_nodes()
+        if n.get("role") == "compute" and not n.get("is_leader")
+    }
+    if target_node not in allowed_nodes:
+        return HTMLResponse('<p class="msg-err">Invalid target — must be a non-leader compute node.</p>')
+
     # Parse key/value variable pairs submitted as var_key_0, var_val_0, ...
     variables: list[dict] = []
     i = 0

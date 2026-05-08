@@ -176,6 +176,8 @@ async def dashboard_leader_metrics_bar(request: Request) -> HTMLResponse:
 @router.get("/api/dashboard/containers", response_class=HTMLResponse)
 async def dashboard_containers_panel(request: Request) -> HTMLResponse:
     """Up to 8 containers aggregated from all compute nodes."""
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse("", status_code=403)
     compute = [
         n for n in database.get_nodes()
         if n.get("role") == "compute" and not n.get("is_leader")
@@ -213,6 +215,8 @@ async def dashboard_containers_panel(request: Request) -> HTMLResponse:
 @router.get("/api/dashboard/runbooks", response_class=HTMLResponse)
 async def dashboard_runbooks_panel(request: Request) -> HTMLResponse:
     """Last 5 runbook jobs."""
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse("", status_code=403)
     jobs = database.list_runbook_jobs(5)
     for j in jobs:
         j["rel_time"] = _rel_time(j.get("created_at"))
@@ -226,6 +230,8 @@ async def dashboard_runbooks_panel(request: Request) -> HTMLResponse:
 @router.get("/api/dashboard/activity", response_class=HTMLResponse)
 async def dashboard_activity(request: Request) -> HTMLResponse:
     """Last 8 audit log entries as an HTML fragment."""
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse("", status_code=403)
     rows = database.get_recent_audit_entries(8)
     for row in rows:
         row["rel_time"] = _rel_time(row.get("timestamp"))

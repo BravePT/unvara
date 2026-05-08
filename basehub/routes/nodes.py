@@ -258,6 +258,8 @@ async def api_node_diagnostics() -> JSONResponse:
 
 @router.get("/nodes/{node_name}/diagnostics", response_class=HTMLResponse)
 async def node_diagnostics(request: Request, node_name: str) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse("", status_code=403)
     if not _NODE_NAME_PATTERN.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
 
@@ -651,7 +653,7 @@ async def nodes_add(
             action="node_add_started", target=node_name,
             details={"ip": ip, "role": role, "error": str(exc)}, success=False,
         )
-        return HTMLResponse(f'<p class="msg-err">Failed to start onboarding: {exc}</p>')
+        return HTMLResponse(f'<p class="msg-err">Failed to start onboarding: {escape(exc)}</p>')
     database.log_audit(
         actor=actor, actor_ip=_request_ip(request),
         action="node_add_started", target=node_name,
@@ -681,7 +683,9 @@ async def nodes_job_progress(request: Request, job_id: str) -> HTMLResponse:
 
 
 @router.get("/nodes/job/{job_id}/log", response_class=HTMLResponse)
-async def nodes_job_log(job_id: str) -> HTMLResponse:
+async def nodes_job_log(request: Request, job_id: str) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return HTMLResponse("", status_code=403)
     if not _JOB_ID_PATTERN.match(job_id):
         return HTMLResponse('<pre class="job-log">Invalid job ID.</pre>', status_code=400)
     log_path = Path(f"/opt/unvara/logs/onboard-{job_id}.log")

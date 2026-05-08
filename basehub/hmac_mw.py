@@ -84,11 +84,12 @@ class HMACMiddleware(BaseHTTPMiddleware):
                 and not path.startswith("/api/node/")):
             return await call_next(request)
 
-        # Loopback is trusted — self-to-self requests (update.sh health
-        # checks, systemd probes, in-process diagnostics) never carry HMAC
-        # headers. localhost is already an OS-level trust boundary.
+        # Loopback is trusted for direct connections only. If X-Forwarded-For
+        # is present the request came through nginx — real client is not
+        # localhost and loopback trust must not apply.
+        forwarded_for = request.headers.get("x-forwarded-for", "")
         client_host = request.client.host if request.client else ""
-        if client_host in ("127.0.0.1", "::1", "localhost"):
+        if not forwarded_for and client_host in ("127.0.0.1", "::1", "localhost"):
             return await call_next(request)
 
         cfg = _load_config()
