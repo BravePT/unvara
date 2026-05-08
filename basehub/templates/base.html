@@ -52,6 +52,7 @@
             Nodes
           </a>
         </li>
+        {% if request.state.session_user.r == 'admin' %}
         <li>
           <a href="/containers" class="nav-link {% if p.startswith('/containers') %}active{% endif %}">
             <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
@@ -61,7 +62,6 @@
             Containers
           </a>
         </li>
-        {% if request.state.session_user.r == 'admin' %}
         <li>
           <a href="/runbooks" class="nav-link {% if p.startswith('/runbooks') %}active{% endif %}">
             <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor">

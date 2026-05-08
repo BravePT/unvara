@@ -6,7 +6,7 @@ import logging
 import re
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from config import BASEHUB_PORT, _load_config
 from core import database
@@ -233,6 +233,8 @@ async def api_remove(name: str) -> JSONResponse:
 
 @router.get("/containers", response_class=HTMLResponse)
 async def containers_page(request: Request) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return RedirectResponse(url="/", status_code=302)
     targets = _compute_targets()
     results = await asyncio.gather(*[_fetch_containers(n) for n in targets])
     node_containers = dict(results)
@@ -416,6 +418,8 @@ async def _fetch_detail(node: dict, container_name: str) -> tuple[dict | None, d
 async def container_detail_page(
     request: Request, node_name: str, container_name: str
 ) -> HTMLResponse:
+    if getattr(request.state, "session_user", {}).get("r") != "admin":
+        return RedirectResponse(url="/", status_code=302)
     if not _NODE_NAME_RE.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name.</p>', status_code=400)
 
