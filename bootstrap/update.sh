@@ -305,6 +305,8 @@ update_remote() {
 
     ssh -i "${SSH_KEY}" -o StrictHostKeyChecking=no "root@${wg_ip}" bash <<REMOTE
 set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
 
 # Ensure Ansible runbook key is in root's authorized_keys
 if [ -n "${_ANSIBLE_PUB}" ] && ! grep -qF "${_ANSIBLE_PUB}" /root/.ssh/authorized_keys 2>/dev/null; then
@@ -333,7 +335,7 @@ if changed:
 
 # 0.4.13: restrict BaseHub port to WireGuard subnet only on standbys
 ufw delete allow 7700/tcp 2>/dev/null || true
-ufw allow from 10.99.0.0/16 to any port 7700 proto tcp >/dev/null
+ufw allow from 10.99.0.0/16 to any port 7700 proto tcp >/dev/null 2>&1
 
 # WireGuard sudoers
 cat > /etc/sudoers.d/unvara-wg <<'SUDOERS'
