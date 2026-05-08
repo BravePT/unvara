@@ -38,8 +38,15 @@
             Password
             <span class="form-hint">minimum 8 characters</span>
           </label>
-          <input class="form-input" id="new-password" name="password" type="password"
-                 placeholder="••••••••" minlength="8" autocomplete="new-password" required>
+          <div style="position:relative;">
+            <input class="form-input" id="new-password" name="password" type="password"
+                   placeholder="••••••••" minlength="8" autocomplete="new-password" required
+                   style="padding-right:56px;">
+            <button type="button" onclick="togglePwd('new-password', this)"
+                    style="position:absolute; right:10px; top:50%; transform:translateY(-50%);
+                           background:none; border:none; color:var(--text2); font-size:12px;
+                           cursor:pointer; padding:2px 4px;">Show</button>
+          </div>
         </div>
 
         <div class="form-row">
@@ -119,5 +126,13 @@
     </table>
   </div>
 </div>
+
+<script>
+function togglePwd(id, btn) {
+  var inp = document.getElementById(id);
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+  btn.textContent = inp.type === 'password' ? 'Show' : 'Hide';
+}
+</script>
 
 {% endblock %}

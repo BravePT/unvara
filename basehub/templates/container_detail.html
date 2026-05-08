@@ -78,6 +78,7 @@
 
 <!-- ── controls ────────────────────────────────────────────────── -->
 
+{% if request.state.session_user.r == 'admin' %}
 <div class="section">
   <p class="section-label">Controls</p>
   <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -100,6 +101,7 @@
     <span id="ctrl-result" style="font-size:12px;"></span>
   </div>
 </div>
+{% endif %}
 
 <!-- ── environment variables ───────────────────────────────────── -->
 

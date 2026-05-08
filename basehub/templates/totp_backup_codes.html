@@ -30,7 +30,7 @@
 {% endfor %}</pre>
       <button type="button"
               onclick="copyAllCodes(this)"
-              class="btn-secondary"
+              class="btn-action"
               style="position:absolute; top:10px; right:10px; font-size:11px; padding:4px 10px;">
         Copy all
       </button>
@@ -51,10 +51,28 @@
 <script>
   function copyAllCodes(btn) {
     var text = document.getElementById('backup-codes').textContent.trim();
-    navigator.clipboard.writeText(text).then(function() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() {
+        btn.textContent = 'Copied!';
+        setTimeout(function() { btn.textContent = 'Copy all'; }, 1500);
+      }).catch(function() { fallbackCopy(text, btn); });
+    } else {
+      fallbackCopy(text, btn);
+    }
+  }
+  function fallbackCopy(text, btn) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0;';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try {
+      document.execCommand('copy');
       btn.textContent = 'Copied!';
       setTimeout(function() { btn.textContent = 'Copy all'; }, 1500);
-    });
+    } catch(e) {}
+    document.body.removeChild(ta);
   }
 </script>
 

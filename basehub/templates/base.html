@@ -119,12 +119,12 @@
         </button>
         <div class="user-dropdown">
           <a href="/settings/account" class="dropdown-item">Account</a>
-          <a href="/settings/ssh-keys" class="dropdown-item">SSH Keys</a>
           {% if request.state.session_user.r == 'admin' %}
+          <a href="/settings/ssh-keys" class="dropdown-item">SSH Keys</a>
           <a href="/settings/users" class="dropdown-item">Users</a>
           <a href="/settings/https" class="dropdown-item">HTTPS</a>
-          {% endif %}
           <a href="/settings/sessions" class="dropdown-item">Sessions</a>
+          {% endif %}
           <div class="dropdown-divider"></div>
           <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="{{ csrf_token(request) }}">

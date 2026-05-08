@@ -10,6 +10,7 @@
 
 <!-- ── deploy form ──────────────────────────────────────────────── -->
 
+{% if request.state.session_user.r == 'admin' %}
 <div class="section">
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0;">
     <p class="section-label" style="margin-bottom:0;">Deploy Container</p>
@@ -105,6 +106,7 @@
   </script>
   {% endif %}
 </div>
+{% endif %}
 
 <!-- ── container list per node ─────────────────────────────────── -->
 
