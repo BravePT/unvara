@@ -210,6 +210,19 @@ async def dashboard_containers_panel(request: Request) -> HTMLResponse:
     )
 
 
+@router.get("/api/dashboard/runbooks", response_class=HTMLResponse)
+async def dashboard_runbooks_panel(request: Request) -> HTMLResponse:
+    """Last 5 runbook jobs."""
+    jobs = database.list_runbook_jobs(5)
+    for j in jobs:
+        j["rel_time"] = _rel_time(j.get("created_at"))
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard_runbooks.html",
+        context={"jobs": jobs},
+    )
+
+
 @router.get("/api/dashboard/activity", response_class=HTMLResponse)
 async def dashboard_activity(request: Request) -> HTMLResponse:
     """Last 8 audit log entries as an HTML fragment."""

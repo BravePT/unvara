@@ -1,0 +1,23 @@
+{% if jobs %}
+<div class="dash-list">
+  {% for j in jobs %}
+  <div class="dash-list-row">
+    <div style="min-width:0; flex:1;">
+      <a href="/runbooks/{{ j.id }}" class="dash-list-name" style="display:block; max-width:none;">{{ j.target_node }}</a>
+      <span class="dash-list-node" style="display:block; margin-top:1px;">{{ j.created_by }} · {{ j.rel_time }}</span>
+    </div>
+    {% if j.status == 'success' %}
+    <span class="dash-list-status dash-list-status--up" style="flex-shrink:0;">success</span>
+    {% elif j.status == 'failed' %}
+    <span class="dash-list-status dash-list-status--down" style="flex-shrink:0;">failed</span>
+    {% elif j.status == 'running' %}
+    <span class="dash-list-status dash-list-status--restart" style="flex-shrink:0;">running</span>
+    {% else %}
+    <span class="dash-list-status" style="flex-shrink:0; color:var(--text2);">pending</span>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="dash-list-empty">No runbooks run yet.</p>
+{% endif %}

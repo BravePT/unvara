@@ -56,6 +56,19 @@
 
     <div class="dash-panel" style="margin-top:20px">
       <div class="dash-panel-header">
+        <p class="section-label" style="margin-bottom:0">Runbooks</p>
+        <a href="/runbooks" class="dash-panel-link">View all →</a>
+      </div>
+      <div id="dash-runbooks"
+           hx-get="/api/dashboard/runbooks"
+           hx-trigger="load, every 30s"
+           hx-swap="innerHTML">
+        <p class="dash-list-empty">Loading…</p>
+      </div>
+    </div>
+
+    <div class="dash-panel" style="margin-top:20px">
+      <div class="dash-panel-header">
         <p class="section-label" style="margin-bottom:0">Recent Activity</p>
         <a href="/audit" class="dash-panel-link">View all →</a>
       </div>
