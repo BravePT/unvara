@@ -346,7 +346,7 @@ def get_leader() -> dict | None:
     with _connect() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, name, ip, wg_ip, role, status, last_seen, is_leader
+                SELECT id, name, ip, wg_ip, wg_public_key, role, status, last_seen, is_leader
                 FROM nodes WHERE is_leader = true LIMIT 1
             """)
             row = cur.fetchone()

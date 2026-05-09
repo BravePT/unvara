@@ -46,6 +46,24 @@ async def _cleanup_stale_wg_peers() -> None:
         logger.debug("wg_cleanup: DB has only local node — skipping stale peer check")
         return
 
+    # If the leader's row in the local DB has no wg_public_key (stale sync
+    # state, or fresh install before the leader's key has propagated), the
+    # live leader peer in wg0 will not appear in db_keys below and the
+    # cleanup will remove it — permanently islanding this standby. Skip
+    # rather than risk that. Also explicitly protect the leader's pubkey.
+    try:
+        leader = database.get_leader()
+    except Exception as exc:
+        logger.warning(f"wg_cleanup: cannot read leader: {exc} — skipping")
+        return
+    if not leader or not leader.get("wg_public_key"):
+        logger.warning(
+            "wg_cleanup: leader has no wg_public_key in DB — skipping to "
+            "avoid removing the leader's WG peer"
+        )
+        return
+    db_keys.add(leader["wg_public_key"])
+
     try:
         result = await asyncio.to_thread(
             subprocess.run,
