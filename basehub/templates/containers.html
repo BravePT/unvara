@@ -23,10 +23,8 @@
   <p style="color:var(--text2); font-size:13px; margin-top:12px;">No compute nodes available. Onboard a compute node first.</p>
   {% else %}
   <div id="deploy-panel" style="display:none; margin-top:16px;">
-    <form hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
-          style="max-width:560px;"
-          hx-on::before-request="document.getElementById('deploy-btn').disabled=true; document.getElementById('deploy-btn').textContent='Deploying…'; document.getElementById('deploy-result').innerHTML='<div class=&quot;deploy-progress&quot;><span class=&quot;deploy-spinner&quot;></span><span>Deploying — pulling image and starting container. This can take up to a minute on first deploy.</span></div>';"
-          hx-on::after-request="document.getElementById('deploy-btn').disabled=false; document.getElementById('deploy-btn').textContent='Deploy';">
+    <form id="deploy-form" hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
+          style="max-width:560px;">
 
       <div class="form-row">
         <label class="form-label">Image</label>
@@ -101,6 +99,22 @@
       r.addEventListener('change', function() {
         sel.style.display = this.value === 'pin' ? 'inline-block' : 'none';
       });
+    });
+  })();
+  (function() {
+    var form = document.getElementById('deploy-form');
+    if (!form) return;
+    form.addEventListener('htmx:beforeRequest', function() {
+      var btn = document.getElementById('deploy-btn');
+      var result = document.getElementById('deploy-result');
+      if (btn) { btn.disabled = true; btn.textContent = 'Deploying…'; }
+      if (result) {
+        result.innerHTML = '<div class="deploy-progress"><span class="deploy-spinner"></span><span>Deploying — pulling image and starting container. This can take up to a minute on first deploy.</span></div>';
+      }
+    });
+    form.addEventListener('htmx:afterRequest', function() {
+      var btn = document.getElementById('deploy-btn');
+      if (btn) { btn.disabled = false; btn.textContent = 'Deploy'; }
     });
   })();
   </script>
