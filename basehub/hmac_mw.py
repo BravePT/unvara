@@ -109,6 +109,7 @@ class HMACMiddleware(BaseHTTPMiddleware):
                 logger.warning(f"[HMAC] REJECTED — {msg}")
                 return JSONResponse({"error": "unsigned request"}, status_code=401)
             logger.warning(f"[HMAC] WARN-ONLY — {msg}")
+            request.state.hmac_untrusted = True
             return await call_next(request)
 
         try:
@@ -119,6 +120,7 @@ class HMACMiddleware(BaseHTTPMiddleware):
             logger.warning(f"[HMAC] {reason} from {sender}")
             if enforce:
                 return JSONResponse({"error": "bad timestamp"}, status_code=401)
+            request.state.hmac_untrusted = True
             return await call_next(request)
 
         peers = hmac_auth.load_peer_secrets()
@@ -131,6 +133,7 @@ class HMACMiddleware(BaseHTTPMiddleware):
                 logger.warning(f"[HMAC] REJECTED — {msg}")
                 return JSONResponse({"error": "unknown sender"}, status_code=401)
             logger.warning(f"[HMAC] WARN-ONLY — {msg}")
+            request.state.hmac_untrusted = True
             return await call_next(request)
 
         body = await request.body()
@@ -147,6 +150,7 @@ class HMACMiddleware(BaseHTTPMiddleware):
                     status_code=401,
                 )
             logger.warning(f"[HMAC] WARN-ONLY — {msg}")
+            request.state.hmac_untrusted = True
         else:
             # Signature verified — expose the peer identity for route-level
             # authorization checks (e.g. leader-only routes).
@@ -163,9 +167,16 @@ class HMACMiddleware(BaseHTTPMiddleware):
 def _require_leader_peer(request: Request):
     """Return a 403 JSONResponse if the verified HMAC sender is not the cluster leader.
 
-    Loopback-trusted requests (no hmac_sender set) are allowed through — they
-    already bypassed the HMAC check and are always local (update.sh, systemd).
+    Loopback-trusted requests (no hmac_sender set) are allowed through only if
+    middleware did not mark the request as warn-only/untrusted.
     """
+    if getattr(request.state, "hmac_untrusted", False):
+        logger.warning(
+            f"[HMAC] leader-only route rejected for unverified request "
+            f"to {request.url.path}"
+        )
+        return JSONResponse({"error": "forbidden: verified leader required"}, status_code=403)
+
     sender = getattr(request.state, "hmac_sender", None)
     if sender is None:
         return None

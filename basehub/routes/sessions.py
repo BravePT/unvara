@@ -3,7 +3,7 @@
 import logging
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from core import database
 from templating import templates
@@ -16,11 +16,12 @@ router = APIRouter()
 @router.get("/settings/sessions", response_class=HTMLResponse)
 async def settings_sessions(request: Request) -> HTMLResponse:
     current = request.state.session_user
+    if current.get("r") != "admin":
+        return RedirectResponse(url="/", status_code=302)
     username = current.get("u", "")
-    is_admin = current.get("r") == "admin"
     current_sid = current.get("sid", "")
 
-    sessions = database.list_sessions() if is_admin else database.list_sessions(username=username)
+    sessions = database.list_sessions()
 
     for s in sessions:
         for field in ("created_at", "last_seen_at"):
@@ -35,7 +36,7 @@ async def settings_sessions(request: Request) -> HTMLResponse:
         context={
             "active":      "sessions",
             "sessions":    sessions,
-            "is_admin":    is_admin,
+            "is_admin":    True,
             "current_sid": current_sid,
         },
     )
@@ -44,8 +45,9 @@ async def settings_sessions(request: Request) -> HTMLResponse:
 @router.post("/settings/sessions/{session_id}/revoke", response_class=HTMLResponse)
 async def settings_sessions_revoke(request: Request, session_id: str) -> HTMLResponse:
     current = request.state.session_user
+    if current.get("r") != "admin":
+        return HTMLResponse('<p class="msg-err">Admin access required.</p>', status_code=403)
     username = current.get("u", "")
-    is_admin = current.get("r") == "admin"
     current_sid = current.get("sid", "")
 
     if session_id == current_sid:
@@ -57,9 +59,6 @@ async def settings_sessions_revoke(request: Request, session_id: str) -> HTMLRes
     session = database.get_session(session_id)
     if session is None or not session.get("is_active"):
         return HTMLResponse('<p class="msg-err">Session not found.</p>', status_code=404)
-
-    if not is_admin and session["username"] != username:
-        return HTMLResponse('<p class="msg-err">Not authorized.</p>', status_code=403)
 
     database.deactivate_session(session_id)
     logger.info(f"Session {session_id[:8]}… revoked by {username!r}")

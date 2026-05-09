@@ -5,6 +5,7 @@ import json
 import logging
 import re
 from html import escape
+from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -28,6 +29,7 @@ _CONTAINER_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_\-.]*$")
 _PORT_MAPPING_RE = re.compile(r"^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:)?\d{1,5}:\d{1,5}(/(tcp|udp))?$")
 _ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _VALID_RESTART = frozenset({"no", "always", "unless-stopped", "on-failure"})
+_VOLUME_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")
 _BLOCKED_VOLUME_PREFIXES = (
     "/etc",
     "/root",
@@ -39,6 +41,42 @@ _BLOCKED_VOLUME_PREFIXES = (
     "/var/run/docker.sock",
     "/",
 )
+
+
+def _validate_volume_source(volume: str) -> str | None:
+    """Validate a Docker -v source, allowing named volumes and safe bind paths."""
+    source = volume.split(":", 1)[0].strip()
+    if not source:
+        return f"Invalid volume mount: {volume!r}"
+
+    if source.startswith("~"):
+        return "Volume host path must be absolute; '~' is not allowed"
+
+    # No slash means a Docker named volume, not a host path.
+    if "/" not in source:
+        if not _VOLUME_NAME_RE.match(source):
+            return f"Invalid Docker volume name: {source!r}"
+        return None
+
+    if not source.startswith("/"):
+        return "Relative host volume paths are not allowed"
+
+    try:
+        host_path = Path(source).resolve(strict=False)
+    except Exception:
+        return f"Invalid host volume path: {source!r}"
+
+    for blocked in _BLOCKED_VOLUME_PREFIXES:
+        blocked_path = Path(blocked)
+        # `/` must only match an exact root mount — every absolute path is
+        # "relative to" `/`, so the descendant check would reject all host binds.
+        if blocked == "/":
+            if host_path == blocked_path:
+                return "Volume mount to / is not allowed"
+            continue
+        if host_path == blocked_path or host_path.is_relative_to(blocked_path):
+            return f"Volume mount to {blocked} is not allowed"
+    return None
 
 
 def _validate_deploy_inputs(
@@ -61,12 +99,8 @@ def _validate_deploy_inputs(
         if not _ENV_KEY_RE.match(e):
             return f"Invalid env var: {e!r} — expected KEY=VALUE"
     for v in volumes:
-        host_path = v.split(":")[0] if ":" in v else v
-        for blocked in _BLOCKED_VOLUME_PREFIXES:
-            if blocked == "/" and host_path == "/":
-                return f"Volume mount to {blocked} is not allowed"
-            elif blocked != "/" and host_path.startswith(blocked):
-                return f"Volume mount to {blocked} is not allowed"
+        if err := _validate_volume_source(v):
+            return err
     if restart_policy not in _VALID_RESTART:
         return f"Invalid restart policy: {restart_policy!r}"
     return None

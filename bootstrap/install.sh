@@ -51,7 +51,7 @@ banner() {
     echo "  ╚██████╔╝██║ ╚████║ ╚████╔╝ ██║  ██║██║  ██╗██║  ██║"
     echo "   ╚═════╝ ╚═╝  ╚═══╝  ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝"
     echo -e "${RESET}"
-    echo -e "  ${DIM}Beta Installer${RESET}"
+    echo -e "  ${DIM}Alpha Installer${RESET}"
     echo -e "  ${DIM}Log: ${_LOG_FILE}${RESET}"
     echo
 }

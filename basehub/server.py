@@ -11,8 +11,8 @@ import subprocess
 from pathlib import Path
 
 if not Path("core/heartbeat.py").exists():
-    print("error: server.py must be run from the highcloud/basehub/ directory.")
-    print("  correct: cd highcloud/basehub && python server.py")
+    print("error: server.py must be run from the BaseHub directory.")
+    print("  correct: cd unvara/basehub && python server.py")
     raise SystemExit(1)
 
 import uvicorn
@@ -50,6 +50,36 @@ app.add_middleware(AuthMiddleware)
 app.add_middleware(HMACMiddleware)
 
 routes.register(app)
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), payment=()",
+    )
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "font-src 'self'; "
+        "connect-src 'self'; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "frame-ancestors 'none'",
+    )
+    if _load_config().get("https_enabled"):
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains",
+        )
+    return response
 
 
 @app.on_event("startup")

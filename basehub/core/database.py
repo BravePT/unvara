@@ -168,6 +168,10 @@ def init_db() -> None:
                     queued_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
                 )
             """)
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_audit_sync_queue_target_id "
+                "ON audit_sync_queue (target_node, id)"
+            )
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS cluster_state (
                     id            INTEGER PRIMARY KEY DEFAULT 1,
@@ -1082,6 +1086,28 @@ def log_audit_external(
             with conn.cursor() as cur:
                 cur.execute(
                     """
+                    SELECT 1 FROM audit_log
+                    WHERE timestamp = %s::timestamptz
+                      AND actor = %s
+                      AND action = %s
+                      AND target IS NOT DISTINCT FROM %s
+                      AND source_node IS NOT DISTINCT FROM %s
+                      AND details IS NOT DISTINCT FROM %s::jsonb
+                    LIMIT 1
+                    """,
+                    (
+                        timestamp,
+                        (actor or "system")[:64],
+                        action[:64],
+                        target[:128] if target else None,
+                        source_node[:64] if source_node else None,
+                        details_val,
+                    ),
+                )
+                if cur.fetchone():
+                    return
+                cur.execute(
+                    """
                     INSERT INTO audit_log
                         (timestamp, actor, actor_ip, action, target, details, success, source_node)
                     VALUES (%s::timestamptz, %s, %s, %s, %s, %s, %s, %s)
@@ -1107,9 +1133,33 @@ def add_audit_sync_pending(target_node: str, payload_json: str) -> None:
     try:
         with _connect() as conn:
             with conn.cursor() as cur:
+                target = target_node[:64]
+                cur.execute(
+                    """
+                    SELECT 1 FROM audit_sync_queue
+                    WHERE target_node = %s AND payload = %s::jsonb
+                    LIMIT 1
+                    """,
+                    (target, payload_json),
+                )
+                if cur.fetchone():
+                    return
                 cur.execute(
                     "INSERT INTO audit_sync_queue (target_node, payload) VALUES (%s, %s::jsonb)",
-                    (target_node[:64], payload_json),
+                    (target, payload_json),
+                )
+                cur.execute(
+                    """
+                    DELETE FROM audit_sync_queue
+                    WHERE target_node = %s
+                      AND id NOT IN (
+                          SELECT id FROM audit_sync_queue
+                          WHERE target_node = %s
+                          ORDER BY id DESC
+                          LIMIT 1000
+                      )
+                    """,
+                    (target, target),
                 )
             conn.commit()
     except Exception as exc:

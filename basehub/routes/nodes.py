@@ -581,7 +581,7 @@ async def nodes_add(
     if not _NODE_NAME_PATTERN.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name. Use a–z, 0–9, hyphens, 2–12 chars.</p>')
     if role not in ("compute", "database", "backup"):
-        return HTMLResponse(f'<p class="msg-err">Unknown role: {role}</p>')
+        return HTMLResponse(f'<p class="msg-err">Unknown role: {escape(role)}</p>')
     try:
         existing = [n for n in database.get_nodes() if n["name"] == node_name]
         if existing:
@@ -676,7 +676,7 @@ async def nodes_job_progress(request: Request, job_id: str) -> HTMLResponse:
     raw = await asyncio.to_thread(get_onboarding_job, job_id)
     job = _normalize_job(raw)
     if job is None:
-        return HTMLResponse(f'<p class="msg-err">Job {job_id} not found.</p>')
+        return HTMLResponse(f'<p class="msg-err">Job {escape(job_id)} not found.</p>')
     return templates.TemplateResponse(
         request=request,
         name="nodes_progress.html",
