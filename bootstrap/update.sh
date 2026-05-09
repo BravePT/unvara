@@ -5,11 +5,12 @@ set -euo pipefail
 # Unvara Update Script
 #
 # ⚠  Run from the VPS where BaseHub 1 is installed
-# ⚠  Requires /root/unvara git repo to be present
+# ⚠  Run as: bash <repo>/bootstrap/update.sh — repo location is auto-detected
 # ⚠  Does NOT touch database, WireGuard, firewall, or users
 # ─────────────────────────────────────────────────────────────────────────────
 
-REPO_DIR="/root/unvara"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BASEHUB_SRC="${REPO_DIR}/basehub"
 ANSIBLE_SRC="${REPO_DIR}/ansible"
 INSTALL_DIR="/opt/unvara"
@@ -33,7 +34,7 @@ section() { echo -e "\n${BOLD}── $* ──${RESET}"; }
 
 update_local() {
     step "Pulling latest code from GitHub..."
-    cd /root/unvara && git pull origin main
+    cd "${REPO_DIR}" && git pull origin main
 
     step "Copying updated files to ${INSTALL_DIR}..."
     # All top-level basehub Python modules (server, config, session, hmac_mw, …)
