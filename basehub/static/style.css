@@ -739,6 +739,29 @@ body {
   flex-shrink: 0;
 }
 
+.deploy-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text2);
+  font-size: 13px;
+  padding: 10px 12px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.deploy-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--teal);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: step-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
 .onboarding-status {
   color: var(--text2);
   font-size: 14px;

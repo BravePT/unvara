@@ -25,7 +25,7 @@
   <div id="deploy-panel" style="display:none; margin-top:16px;">
     <form hx-post="/containers/deploy" hx-target="#deploy-result" hx-swap="innerHTML"
           style="max-width:560px;"
-          hx-on::before-request="document.getElementById('deploy-btn').disabled=true; document.getElementById('deploy-btn').textContent='Deploying…';"
+          hx-on::before-request="document.getElementById('deploy-btn').disabled=true; document.getElementById('deploy-btn').textContent='Deploying…'; document.getElementById('deploy-result').innerHTML='<div class=&quot;deploy-progress&quot;><span class=&quot;deploy-spinner&quot;></span><span>Deploying — pulling image and starting container. This can take up to a minute on first deploy.</span></div>';"
           hx-on::after-request="document.getElementById('deploy-btn').disabled=false; document.getElementById('deploy-btn').textContent='Deploy';">
 
       <div class="form-row">
