@@ -14,9 +14,11 @@ If the Unvara project stopped tomorrow, your cluster should keep running.
 
 ## The operator is in command
 
-Every consequential action in Unvara — failover, role assignment, conflict resolution, software updates — is initiated by a human, not by the system. Unvara provides information; the operator makes the call.
+Every consequential action in Unvara — failover, role assignment, conflict resolution, software updates, and destructive operations — requires clear operator intent. Unvara provides information; the operator makes the call.
 
-This is intentional. Self-hosted infrastructure exists to give operators authority over their own systems. Software that takes consequential actions autonomously undermines that authority, even when it gets the action right.
+This is intentional. Self-hosted infrastructure exists to give operators authority over their own systems. Software that takes irreversible or high-impact actions autonomously can undermine that authority, even when the intent is good.
+
+A system that does the wrong thing automatically is harder to recover from than a system that waits for a human.
 
 ---
 
@@ -29,14 +31,6 @@ A hosted control plane is a single point of failure and a single point of trust.
 ## Simple over clever
 
 The agent running on each node must be simple enough to reason about top to bottom: clear boundaries between components, predictable behaviour under failure. If a change adds a new abstraction or a new coupling, it needs strong justification. Size is allowed to grow with features. Complexity is not.
-
----
-
-## Conservative over automatic
-
-Unvara does not automatically take an action it cannot safely explain or recover from. Failover is a deliberate operator action, not an automatic one. Conflict resolution requires an operator decision. Destructive operations require explicit intent.
-
-A system that does the wrong thing automatically is harder to recover from than a system that waits for a human.
 
 ---
 

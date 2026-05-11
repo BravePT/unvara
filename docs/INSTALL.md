@@ -4,11 +4,13 @@ A typical install takes about 5 minutes for the main node, plus 2–3 minutes pe
 
 ## Quick start
 
-On a fresh Ubuntu 24.04 server with a public IP, as root:
+On a fresh Ubuntu 22.04 or 24.04 server with a public IP, as root:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/BravePT/unvara/v0.9.0/bootstrap/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/BravePT/unvara/main/bootstrap/install.sh)
 ```
+
+> This command always installs the latest version from the `main` branch.
 
 Then open `http://<your-server-ip>:7700`.
 
@@ -18,7 +20,7 @@ For requirements, HTTPS, additional nodes, and troubleshooting, read on.
 
 ## Requirements
 
-- Ubuntu 24.04 LTS — a fresh install is strongly recommended
+- Ubuntu 22.04 or 24.04 LTS — a fresh install is strongly recommended
 - Root SSH access during installation
 - A public IPv4 address on the first node (IPv6 is not currently supported as the primary address)
 - Installation takes less than 10 minutes on a typical VPS
@@ -49,7 +51,7 @@ Additional nodes automatically restrict port `7700` to the WireGuard subnet afte
 > The install script runs as root and makes system-level changes (firewall rules, sudoers, systemd services, SSH configuration). Run it only on a fresh server. You can inspect it first by visiting the URL in a browser before running.
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/BravePT/unvara/v0.9.0/bootstrap/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/BravePT/unvara/main/bootstrap/install.sh)
 ```
 
 The script will:

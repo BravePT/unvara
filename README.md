@@ -1,22 +1,16 @@
 # Unvara
 
-<!-- PLACEHOLDER: logo image -->
-<!-- <img src="docs/images/logo.png" alt="Unvara" width="200"> -->
-
-**Unvara turns raw servers into a self-hosted private cluster — onboard, manage, and run workloads from a single web interface.**
-
-<!-- PLACEHOLDER: adjust tagline above before publishing -->
+**Unvara turns raw Ubuntu servers into a private infrastructure cluster you control from one web interface.**
 
 > **Alpha software.** Functional and running on a live cluster, but not production-ready. See [Current limitations](#current-limitations).
 
-<!-- PLACEHOLDER: hero screenshot -->
-<!-- <img src="docs/images/dashboard.png" alt="Unvara dashboard" width="100%"> -->
+<img src="docs/images/unvarascreensmain.png" alt="Unvara dashboard and cluster management interface" width="100%">
 
 ---
 
 ## What is Unvara
 
-Unvara is a self-hosted infrastructure platform for managing a cluster of VPS or bare-metal Ubuntu servers as a private cloud. No vendor, no lock-in, no hosted control plane — every cluster is independent and fully operator-owned.
+Unvara is a self-hosted infrastructure platform for managing a cluster of VPS or bare-metal Ubuntu servers as a private infrastructure cluster. No vendor lock-in, no hosted control plane, no phone-home dependency — every cluster is independent and fully operator-owned.
 
 The workflow is simple: provision a server, hand it to Unvara via the web UI, and it gets absorbed into your cluster automatically. WireGuard mesh, SSH hardening, agent install — all handled in a few minutes. From there you manage nodes, deploy containers, run Ansible playbooks, and store encrypted secrets from a single interface.
 
@@ -26,17 +20,18 @@ Unvara is designed for operators who want real control over their own infrastruc
 
 ## What works today
 
-- **Server onboarding** — SSH in, harden, install agent, join WireGuard mesh automatically
+- **Server onboarding** — connects over SSH, hardens the node, installs the agent, and joins the WireGuard mesh automatically
 - **WireGuard full mesh** — all nodes connected, all inter-node traffic encrypted
 - **Web dashboard** — node health, metrics, and cluster status in one place
 - **Docker containers** — deploy, start, stop, restart, remove; auto-placement or pinned to a node
 - **Ansible runbooks** — execute playbooks on cluster nodes with encrypted secret injection
-- **Workload secrets** — AES-256-GCM encrypted, injected at job time, never stored in plaintext
+- **Workload secrets** — AES-256-GCM encrypted at rest and injected at job time
 - **HTTPS** — nginx reverse proxy + Let's Encrypt, one-click from the UI
 - **Two-factor authentication** — TOTP per account, backup codes, QR code setup
 - **SSH key management** — add, revoke, and sync keys across all nodes
-- **Audit log** — all significant actions logged and replicated across the cluster
-- **Multi-user** — admin and viewer roles, session management, API keys
+- **Audit log** — significant actions are logged and replicated across the cluster
+- **Multi-user access** — admin and viewer roles, session management
+- **API keys** — early API-key support for automation
 
 ---
 
@@ -59,10 +54,10 @@ See [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for the full list.
 **Install:**
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/BravePT/unvara/v0.9.0/bootstrap/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/BravePT/unvara/main/bootstrap/install.sh)
 ```
 
-<!-- PLACEHOLDER: confirm tag format (v0.9.0 vs 0.9.0) before publishing -->
+> This installs the latest development version from `main`. Unvara is alpha software; review the script before running it on a server.
 
 Then open `http://<your-server-ip>:7700` and complete the setup wizard.
 
@@ -99,6 +94,22 @@ unvara/
 
 ---
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Dashboard](docs/images/dashboard.png) | ![Nodes](docs/images/nodes.png) |
+| ![Containers](docs/images/containers.png) | ![Runbooks](docs/images/runbooks.png) |
+| ![Node detail](docs/images/node-detail.png) | ![Audit](docs/images/audit.png) |
+
+---
+
+## Community
+
+For alpha testing and discussion, join the Discord: [discord.gg/PFHXCzA3Pn](https://discord.gg/PFHXCzA3Pn)
+
+---
+
 ## Contributing
 
 Unvara is in early alpha and under active development. Issues and questions are welcome.
@@ -111,4 +122,4 @@ For code contributions, please open an issue first — the architecture and scop
 
 [AGPLv3](LICENSE)
 
-Unvara is free software. Any fork that is offered as a hosted service must publish its source code under the same license.
+Unvara is free software. Modified versions offered over a network must make their corresponding source code available under the same license.
