@@ -299,7 +299,7 @@ update_remote() {
         error "auth.conf not found on BaseHub 1 — standbys will fail to sign sessions"
     fi
 
-    # Read Ansible key on brave so it can be embedded into the remote heredoc.
+    # Read Ansible key on the leader so it can be embedded into the remote heredoc.
     # StrictModes yes on remote sshd rejects /opt/unvara/data/authorized_keys for
     # root logins (file owned by unvara); the key must live in root's own file.
     _ANSIBLE_PUB=$(cat "${INSTALL_DIR}/data/id_unvara.pub" 2>/dev/null || echo "")

@@ -35,7 +35,7 @@ async def _cleanup_stale_wg_peers() -> None:
         return
 
     # If the DB contains only the local node, the cluster state push from the
-    # leader hasn't arrived yet. All WG peers in the interface (brave, standbys)
+    # leader hasn't arrived yet. All WG peers in the interface (main, nodes)
     # would appear stale and get removed, killing the tunnel. Skip until the
     # sync arrives and the DB has at least one remote peer.
     try:
