@@ -476,7 +476,7 @@ async def node_delete(request: Request, node_name: str) -> HTMLResponse:
     return response
 
 
-_VALID_ROLES = frozenset({"compute", "database", "backup"})
+_VALID_ROLES = frozenset({"compute", "database", "backup", "vault"})
 
 
 @router.post("/nodes/{node_name}/role", response_class=HTMLResponse)
@@ -580,7 +580,7 @@ async def nodes_add(
         return HTMLResponse('<p class="msg-err">No SSH key configured. Complete setup first.</p>')
     if not _NODE_NAME_PATTERN.match(node_name):
         return HTMLResponse('<p class="msg-err">Invalid node name. Use a–z, 0–9, hyphens, 2–12 chars.</p>')
-    if role not in ("compute", "database", "backup"):
+    if role not in ("compute", "database", "backup", "vault"):
         return HTMLResponse(f'<p class="msg-err">Unknown role: {escape(role)}</p>')
     try:
         existing = [n for n in database.get_nodes() if n["name"] == node_name]

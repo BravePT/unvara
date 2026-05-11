@@ -133,7 +133,7 @@ function setActiveTab(btn) {
                   hx-target="#role-result"
                   hx-swap="innerHTML">
               <select name="role" class="role-select">
-                {% for r in ["compute", "database", "backup"] %}
+                {% for r in ["compute", "database", "backup", "vault"] %}
                 <option value="{{ r }}"{% if node.role == r %} selected{% endif %}>{{ r }}</option>
                 {% endfor %}
               </select>
