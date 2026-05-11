@@ -32,7 +32,7 @@
           <span class="node-card-name">{{ node.name }}</span>
           {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
         </div>
-        <span class="role-badge">{{ node.role }}</span>
+        <span class="role-badge">{% if node.is_leader %}main{% else %}{{ node.role }}{% endif %}</span>
       </div>
       <div class="node-card-metrics" style="color:var(--text3); font-size:12px;">
         <span class="node-card-loading">Loading…</span>

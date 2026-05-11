@@ -4,7 +4,7 @@
   <div class="dash-list-row">
     <span class="status-dot {% if node.status == 'alive' %}alive{% else %}unreachable{% endif %}"></span>
     <a href="/nodes/{{ node.name }}" class="dash-list-name">{{ node.name }}</a>
-    <span class="dash-list-node">{{ node.role }}</span>
+    <span class="dash-list-node">{% if node.is_leader %}main{% else %}{{ node.role }}{% endif %}</span>
     <span class="dash-list-status">{{ node.version if node.version and node.version != 'unknown' else '?' }}</span>
     {% if node.cpu_percent is not none %}<span class="dash-list-cpu">{{ node.cpu_percent | round(1) }}%</span>{% endif %}
   </div>

@@ -7,7 +7,7 @@
   <a href="/nodes" class="back-link">← Back to Nodes</a>
   <div style="display:flex; align-items:center; gap:12px; margin-top:10px;">
     <h1 class="page-title">{{ node.name }}</h1>
-    <span class="role-badge">{{ node.role }}</span>
+    <span class="role-badge">{% if node.is_leader %}main{% else %}{{ node.role }}{% endif %}</span>
     <span class="status-dot {{ 'alive' if reachable else 'unreachable' }}"></span>
     <span class="status-{{ 'alive' if reachable else 'unreachable' }}">{{ 'alive' if reachable else 'unreachable' }}</span>
   </div>
@@ -142,7 +142,7 @@ function setActiveTab(btn) {
             <div id="role-result" style="margin-top:4px;"></div>
             <p class="role-note">Changing role does not stop running containers.</p>
             {% else %}
-            <span class="role-badge">{{ node.role }}</span>
+            <span class="role-badge">{% if node.is_leader %}main{% else %}{{ node.role }}{% endif %}</span>
             {% if node.is_leader %}<span style="color:var(--text2); font-size:11px; margin-left:6px;">(leader — locked)</span>{% endif %}
             {% endif %}
           </td>

@@ -14,7 +14,7 @@
           <a href="/nodes/{{ node.name }}" class="node-card-name">{{ node.name }}</a>
           {% if node.is_local %}<span class="local-badge">local</span>{% endif %}
         </div>
-        <span class="role-badge">{{ node.role }}</span>
+        <span class="role-badge">{% if node.is_leader %}main{% else %}{{ node.role }}{% endif %}</span>
       </div>
 
       {% if node.reachable %}

@@ -19,7 +19,7 @@
             <span class="status-dot {{ n.status }}"></span>
             <span class="status-{{ n.status }}">{{ n.status }}</span>
           </td>
-          <td style="color: var(--text2);">{{ n.role | default("compute") }}</td>
+          <td style="color: var(--text2);">{% if n.is_leader %}main{% else %}{{ n.role | default("compute") }}{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
