@@ -102,11 +102,6 @@ unvara/
 | ![Containers](docs/images/containers.png) | ![Runbooks](docs/images/runbooks.png) |
 | ![Node detail](docs/images/node-detail.png) | ![Audit](docs/images/audit.png) |
 
----
-
-## Community
-
-For alpha testing and discussion, join the Discord: [discord.gg/PFHXCzA3Pn](https://discord.gg/PFHXCzA3Pn)
 
 ---
 
